@@ -32,6 +32,7 @@ function doGet(e) {
       temp: r[2] === "" ? null : Number(r[2]),
       hum: r[3] === "" ? null : Number(r[3]),
       lux: r[4] === "" ? null : Number(r[4]),
+      rainPct: r[6] === "" ? null : Number(r[6]),
       batV: r[8] === "" ? null : Number(r[8])
     })).filter(it => !isNaN(it.ts));
 

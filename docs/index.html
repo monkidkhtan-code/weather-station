@@ -8,6 +8,8 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>KH ClimateSense — Farm Microclimate &amp; Weather Station</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
       --bg: #11261b;
@@ -158,10 +160,10 @@
     .chip-top { font-size: 0.7rem; color: var(--muted); }
     .chip-val { font-size: 0.9rem; font-weight: 700; color: var(--text); }
 
-    /* Main 2-column layout matching KH CocoScale */
+    /* Main vertical stack of full-width cards */
     .main-grid {
       display: grid;
-      grid-template-columns: 1.05fr 1.35fr;
+      grid-template-columns: 1fr;
       gap: 16px;
     }
     .main-grid > * { min-width: 0; }
@@ -193,6 +195,97 @@
       border: 1px solid #22c55e;
       color: #86efac;
       text-transform: uppercase;
+    }
+
+    /* Visual Weather Condition Header */
+    .weather-condition-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: linear-gradient(135deg, rgba(20, 48, 36, 0.92), rgba(11, 29, 21, 0.88));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin: 14px 0 14px;
+      position: relative;
+      overflow: visible;
+      min-height: 104px;
+    }
+    .weather-condition-body {
+      flex: 1;
+      min-width: 0;
+      padding-right: 162px;
+      position: relative;
+      z-index: 2;
+    }
+    .weather-condition-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .weather-condition-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--text);
+      letter-spacing: -0.015em;
+      line-height: 1.15;
+    }
+    .weather-phase-pill {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .weather-condition-desc {
+      font-size: 0.84rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+      margin: 0;
+    }
+    .weather-visual-wrap {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-54%);
+      width: 170px;
+      height: 170px;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+    }
+    .weather-visual-glow {
+      position: absolute;
+      inset: 8px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(234, 179, 8, 0.28) 0%, transparent 70%);
+      filter: blur(10px);
+      pointer-events: none;
+    }
+    .weather-visual-img {
+      position: relative;
+      width: 166px;
+      height: 166px;
+      object-fit: contain;
+      filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+      transition: transform 0.3s ease;
+    }
+    @media (max-width: 600px) {
+      .weather-condition-header { padding: 13px 14px; margin: 12px 0 12px; min-height: 98px; }
+      .weather-condition-body { padding-right: 120px; }
+      .weather-visual-wrap { width: 134px; height: 134px; right: -2px; }
+      .weather-visual-img { width: 130px; height: 130px; }
+      .weather-condition-title { font-size: 1.12rem; }
+      .weather-condition-desc { font-size: 0.78rem; }
     }
 
     /* Hero Metrics */
@@ -424,6 +517,7 @@
     .series-btn[data-series="temp"].active { border-color: #f97316; background: #2b180e; color: #fdba74; }
     .series-btn[data-series="hum"].active  { border-color: #34d399; background: #0d2b1d; color: #6ee7b7; }
     .series-btn[data-series="lux"].active  { border-color: #eab308; background: #29210a; color: #fde047; }
+    .series-btn[data-series="rain"].active { border-color: #38bdf8; background: #0c2738; color: #7dd3fc; }
     canvas#combinedChart {
       width: 100%;
       height: 310px;
@@ -451,6 +545,207 @@
       max-width: 100%;
       word-break: break-word;
       overflow-wrap: anywhere;
+    }
+
+    /* 7-Day Forecast Model Accuracy Benchmark */
+    .benchmark-card { margin-top: 0; }
+    .benchmark-winner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: linear-gradient(135deg, rgba(20, 62, 42, 0.9), rgba(11, 29, 21, 0.9));
+      border: 1px solid #22c55e;
+      border-radius: 10px;
+      padding: 11px 14px;
+      margin-bottom: 14px;
+    }
+    .benchmark-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.25fr;
+      gap: 14px;
+      align-items: stretch;
+    }
+    @media (max-width: 900px) {
+      .benchmark-grid { grid-template-columns: 1fr; }
+    }
+    .model-list { display: flex; flex-direction: column; gap: 8px; }
+    .model-row {
+      background: var(--well);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 9px 12px;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .model-row:hover { border-color: #38bdf8; }
+    .model-row.is-winner { border-color: #22c55e; background: rgba(20, 51, 37, 0.75); }
+    .model-row.is-selected { box-shadow: 0 0 0 1px #38bdf8; border-color: #38bdf8; }
+    .forecast24-box {
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .forecast24-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .rain-alert-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+    .rain-alert-pill.is-dry {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: #86efac;
+    }
+    .met-period-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+    .met-period-card {
+      background: rgba(11, 29, 21, 0.9);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .met-period-card.is-rain { border-color: rgba(56, 189, 248, 0.55); background: rgba(14, 42, 62, 0.55); }
+    .model-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .model-name-wrap { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .model-rank {
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+    .model-row.is-winner .model-rank { background: #166534; color: #bbf7d0; }
+    .model-score { font-size: 0.95rem; font-weight: 800; color: #4ade80; }
+    .model-bar-bg {
+      height: 6px;
+      background: #07130e;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 5px;
+    }
+    .model-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .model-sub { font-size: 0.72rem; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+    .benchmark-chart-box {
+      background: var(--well);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Live Doppler Rain Radar Map */
+    .weather-radar-card { overflow: hidden; }
+    .btn-met-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      color: #38bdf8;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 8px;
+      text-decoration: none;
+    }
+    .btn-met-link:hover { background: rgba(56, 189, 248, 0.28); color: #fff; }
+    .radar-container-wrap { display: flex; flex-direction: column; gap: 10px; }
+    .radar-map-view {
+      width: 100%;
+      height: 360px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #03140e;
+      z-index: 10;
+    }
+    @media (max-width: 600px) {
+      .radar-map-view { height: 280px; }
+    }
+    .radar-controls-bar {
+      display: flex;
+      flex-direction: column;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 10px;
+      gap: 8px;
+    }
+    .radar-top-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+    .btn-radar-play {
+      background: #166534;
+      border: 1px solid #22c55e;
+      color: #f0fdf4;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .btn-radar-play:hover { background: #22c55e; color: #052e16; }
+    .radar-slider-wrap { flex: 1; display: flex; align-items: center; }
+    .radar-slider { width: 100%; accent-color: #22c55e; cursor: pointer; height: 6px; }
+    .radar-bottom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .radar-time-text { font-size: 0.75rem; color: #86efac; white-space: nowrap; }
+    .radar-legend-bar { display: flex; align-items: center; gap: 10px; font-size: 0.7rem; color: var(--muted); flex-wrap: wrap; }
+    .r-leg-item { display: inline-flex; align-items: center; gap: 4px; }
+    .r-leg-box { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+    .farm-radar-marker { position: relative; display: flex; align-items: center; justify-content: center; }
+    .farm-radar-pin {
+      width: 26px; height: 26px;
+      background: #166534;
+      border: 2px solid #86efac;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px;
+      box-shadow: 0 0 10px rgba(134, 239, 172, 0.8);
+      position: relative; z-index: 2;
+    }
+    .farm-radar-pulse {
+      position: absolute;
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      background: rgba(110, 188, 72, 0.4);
+      animation: radarPulse 2s infinite ease-out;
+      z-index: 1;
+    }
+    @keyframes radarPulse {
+      0% { transform: scale(0.5); opacity: 1; }
+      100% { transform: scale(1.6); opacity: 0; }
     }
 
     /* Footer matching KH CocoScale */
@@ -690,7 +985,7 @@
       <div>
         <div class="brand-title-row">
           <h1>KH ClimateSense</h1>
-          <span class="ver-pill">v1.2.3</span>
+          <span class="ver-pill" id="headerVerPill">v1.2.7</span>
         </div>
         <div class="brand-sub">Farm Microclimate &amp; Weather Station</div>
       </div>
@@ -703,16 +998,36 @@
   </header>
 
   <main class="container">
-    <div class="subbar" style="justify-content:flex-end;">
-      <span id="lastChecked">Last checked: --</span>
-    </div>
-
     <div class="main-grid">
-      <!-- Left Column: Station Telemetry & ESP32 Control -->
+      <!-- Left Column: Farm Microclimate Telemetry + Climate Curve -->
       <section class="card">
         <div class="card-head">
-          <div class="card-title">Station 1 — Weather Node (weather-01)</div>
-          <span class="pill-tag" id="rainTag">DRY</span>
+          <div class="card-title">Farm Microclimate — Live Weather</div>
+          <span class="pill-tag" id="rainTag">LIVE</span>
+        </div>
+
+        <div class="weather-condition-header" id="weatherConditionHeader">
+          <div class="weather-condition-body">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+              <div id="weatherDateTime" style="font-size:0.74rem; font-weight:700; color:#86efac; letter-spacing:0.02em;">--</div>
+            </div>
+            <div class="weather-condition-top">
+              <div class="weather-condition-title" id="weatherCondTitle">Syncing Weather…</div>
+              <span class="weather-phase-pill" id="weatherPhasePill">--</span>
+            </div>
+            <div class="weather-condition-desc" id="weatherCondDesc">Reading live farm temperature, humidity, light &amp; rainfall sensors.</div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:7px; font-size:0.71rem; color:var(--muted);">
+              <span id="lastChecked" style="font-weight:600; color:#9ec0ae;">Synced: --</span>
+              <span>·</span>
+              <span id="nextCountdown" style="color:#86efac; font-weight:600;">⏳ Next: --</span>
+              <span>·</span>
+              <span id="intervalBadge" style="color:var(--muted);">Gap: 10s</span>
+            </div>
+          </div>
+          <div class="weather-visual-wrap">
+            <div class="weather-visual-glow" id="weatherVisualGlow"></div>
+            <img class="weather-visual-img" id="weatherVisualImg" src="./assets/weather/accu_partly_cloudy_day.png" alt="Current weather condition" />
+          </div>
         </div>
 
         <div class="hero-row">
@@ -758,112 +1073,274 @@
             </span>
             <div class="metric-label">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M16 14v6M8 14v6M12 16v6"/></svg>
-              Rain
+              Rainfall
             </div>
             <div class="metric-val" id="rainVal" style="font-size:2.1rem; color:#38bdf8;">--</div>
-            <div class="metric-sub" id="rainSub">Not connected</div>
+            <div class="metric-sub" id="rainSub">MH-RD · GPIO 34</div>
           </div>
         </div>
 
-        <div class="bat-panel">
-          <div class="bat-panel-head">
-            <span style="font-weight:700; color:var(--text);">🔋 Battery &amp; Solar Progress</span>
-            <span class="bat-status-pill" id="batStatusPill">--</span>
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border-soft);">
+          <div class="card-head" style="margin-bottom:10px;">
+            <div class="card-title" style="font-size:0.95rem;">Climate Curve — Temp + Humidity + Light</div>
           </div>
-          <div style="display:flex; align-items:baseline; gap:10px; margin-bottom:8px;">
-            <span id="batVal" style="font-size:1.7rem; font-weight:800; color:#f0fdf4;">--</span>
-            <span id="batSub" style="font-size:0.8rem; color:var(--muted);">USB power</span>
-          </div>
-          <div class="bat-bar-track">
-            <div class="bat-bar-fill" id="batBarFill"></div>
-          </div>
-          <div class="bat-panel-meta">
-            <span id="batPanelLeft">--% remaining</span>
-            <span id="batTrendText">Trend: --</span>
-          </div>
-          <div style="margin-top:6px; font-size:0.78rem; color:#86efac; font-weight:600;" id="batProjection">
-            ⏳ Est. Runtime Left: --
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:10px;">
-            <div class="series-pills" id="batRangePills">
-              <button class="series-btn" data-hours="6">6H</button>
-              <button class="series-btn active" data-hours="24">24H</button>
-              <button class="series-btn" data-hours="72">3D</button>
-              <button class="series-btn" data-hours="168">7D</button>
-              <button class="series-btn" data-hours="0">ALL</button>
+
+          <div class="chart-controls">
+            <div class="series-pills">
+              <button class="series-btn active" data-series="temp"><span style="color:#f97316;">●</span> Temp (°C)</button>
+              <button class="series-btn active" data-series="hum"><span style="color:#34d399;">●</span> Humidity (%)</button>
+              <button class="series-btn active" data-series="lux"><span style="color:#eab308;">●</span> Light (Lux)</button>
+              <button class="series-btn active" data-series="rain"><span style="color:#38bdf8;">▮</span> Rain (%)</button>
+              <button class="series-btn active" id="forecastToggleBtn" title="Toggle 3-hour learned forecast">⋯ +3h Forecast</button>
             </div>
-            <div class="series-pills" id="batPanControl">
-              <button class="series-btn" id="batPanPrev" title="Previous window">◀</button>
-              <button class="series-btn active" id="batPanLive" title="Jump to Live">Live</button>
-              <button class="series-btn" id="batPanNext" title="Next window">▶</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <div class="series-pills" id="rangePills">
+                <button class="series-btn" data-hours="6">6H</button>
+                <button class="series-btn active" data-hours="24">24H</button>
+                <button class="series-btn" data-hours="72">3D</button>
+                <button class="series-btn" data-hours="168">7D</button>
+                <button class="series-btn" data-hours="0">ALL</button>
+              </div>
+              <div class="series-pills" id="panControl">
+                <button class="series-btn" id="panPrev" title="Previous window">◀</button>
+                <button class="series-btn active" id="panLive" title="Jump to Live">Live</button>
+                <button class="series-btn" id="panNext" title="Next window">▶</button>
+              </div>
             </div>
           </div>
-          <div style="position:relative; margin-top:8px;">
-            <canvas id="batteryChart" width="520" height="125" style="width:100%; height:125px; display:block; background:#07130e; border:1px solid var(--border-soft); border-radius:8px;"></canvas>
-            <div id="batTooltip" style="display:none; position:absolute; pointer-events:none; background:#0d2318; border:1px solid #4ade80; border-radius:8px; padding:6px 9px; font-size:0.75rem; color:#f0fdf4; box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
+
+          <div style="position:relative;">
+            <canvas id="combinedChart" width="760" height="290"></canvas>
+            <div id="chartTooltip" style="display:none; position:absolute; pointer-events:none; background:#0d2318; border:1px solid #22c55e; border-radius:8px; padding:8px 10px; font-size:0.76rem; color:#f0fdf4; box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
           </div>
         </div>
+      </section>
 
-        <div class="esp-strip">
-          <div class="esp-badges">
-            <span>⚡ ESP32</span>
-            <span class="online-dot" id="onlineBadge">Online</span>
-            <span class="bat-status-pill" id="espPowerState">--</span>
-          </div>
-          <div style="display:flex; gap:10px; align-items:center;">
-            <span id="nextCountdown" style="color:#86efac; font-weight:600;">⏳ Next: --</span>
-            <span id="intervalBadge" style="color:var(--muted);">Every 10s</span>
+    <!-- Standalone Card: Live MET Malaysia Doppler Rain Radar (Right after Climate Curve) -->
+    <section class="card weather-radar-card">
+      <div class="card-head" style="flex-wrap:wrap;">
+        <div>
+          <div class="card-title">📡 Live MET Malaysia Doppler Rain Radar</div>
+          <div style="font-size:0.74rem; color:var(--muted); margin-top:2px;" id="radarSubtitle">
+            Real-time radar cloud tracking &amp; rain nowcasting centered on Tanjong Karang
           </div>
         </div>
+        <a href="https://www.met.gov.my" target="_blank" rel="noopener noreferrer" class="btn-met-link" title="Open Official MET Malaysia Portal">
+          ↗ MET Malaysia
+        </a>
+      </div>
 
-        <div class="esp-summary-row">
-          <button class="esp-summary-btn" id="quickLcdBtn" title="Click to toggle LCD Backlight ON/OFF">
+      <div class="radar-container-wrap">
+        <div id="radar-map" class="radar-map-view"></div>
+        <div class="radar-controls-bar">
+          <div class="radar-top-row">
+            <button id="radar-play-btn" class="btn-radar-play" type="button">▶ Play</button>
+            <div class="radar-slider-wrap">
+              <input type="range" id="radar-time-slider" min="0" max="0" value="0" class="radar-slider" />
+            </div>
+          </div>
+          <div class="radar-bottom-row">
+            <span id="radar-timestamp-label" class="radar-time-text">📡 <strong>Live Doppler</strong>: Loading...</span>
+            <div class="radar-legend-bar">
+              <span class="r-leg-item"><span class="r-leg-box" style="background:#00c853;"></span> Light</span>
+              <span class="r-leg-item"><span class="r-leg-box" style="background:#ffd600;"></span> Mod</span>
+              <span class="r-leg-item"><span class="r-leg-box" style="background:#ff6d00;"></span> Heavy</span>
+              <span class="r-leg-item"><span class="r-leg-box" style="background:#d50000;"></span> Storm</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Standalone Card: Next 24-Hour Forecast -->
+    <section class="card" id="forecast24Box">
+      <div class="card-head" style="flex-wrap:wrap;">
+        <div>
+          <div class="card-title" id="forecast24Title">Next 24-Hour Forecast — ECMWF IFS</div>
+          <div style="font-size:0.72rem; color:var(--muted); margin-top:2px;">
+            Ordered by past 7-day accuracy · Click any model below (or in the leaderboard) to inspect its 24h Rain, Temp, Humidity &amp; Light
+          </div>
+        </div>
+        <span class="rain-alert-pill is-dry" id="forecast24RainPill">Checking 24h rain…</span>
+      </div>
+
+      <div class="series-pills" id="forecast24ModelPills" style="margin-bottom:10px;">
+        <button class="series-btn active" data-fmodel="ecmwf_ifs025">ECMWF IFS</button>
+        <button class="series-btn" data-fmodel="gfs_seamless">NOAA GFS</button>
+        <button class="series-btn" data-fmodel="icon_seamless">DWD ICON</button>
+        <button class="series-btn" data-fmodel="jma_seamless">JMA GSM</button>
+        <button class="series-btn" data-fmodel="meteofrance_arpege_world">FR ARPEGE</button>
+        <button class="series-btn" data-fmodel="gem_global">ECCC GEM</button>
+        <button class="series-btn" data-fmodel="best_match">Best Match</button>
+        <button class="series-btn" data-fmodel="met_malaysia">MET Malaysia</button>
+      </div>
+
+      <div id="forecast24CanvasWrap" style="position:relative; height:220px;">
+        <canvas id="forecast24Chart" style="width:100%; height:220px;"></canvas>
+        <div id="forecast24Tooltip" style="display:none; position:absolute; pointer-events:none; background:#0d2318; border:1px solid #38bdf8; border-radius:8px; padding:8px 10px; font-size:0.76rem; color:#f0fdf4; box-shadow:0 4px 12px rgba(0,0,0,0.45); z-index:10; min-width:130px;"></div>
+      </div>
+      <div id="forecast24MetWrap" style="display:none;"></div>
+      <div id="forecast24Legend" style="display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; font-size:0.72rem; color:var(--muted);">
+        <span><strong style="color:#38bdf8;">▮</strong> Rain (mm/h)</span>
+        <span><strong style="color:#f97316;">━━</strong> Temp (°C · 20–45°C)</span>
+        <span><strong style="color:#34d399;">━━</strong> Humidity (% · 0–100%)</span>
+        <span><strong style="color:#eab308;">━━</strong> Est. Light (Lux)</span>
+      </div>
+    </section>
+
+    <!-- Full-Width Panel: 7-Day Forecast Model Accuracy Benchmark -->
+    <section class="card benchmark-card">
+      <div class="card-head" style="flex-wrap:wrap;">
+        <div>
+          <div class="card-title">Forecast Model Accuracy — Past 7 Days</div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-top:2px;" id="benchmarkLocSubtitle">
+            Backtesting global weather models against your live ESP32 readings in Tanjong Karang (3.420° N, 101.203° E)
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <span class="pill-tag" id="benchmarkCoveragePill">7-Day Backtest</span>
+          <button class="btn-sm" id="refreshBenchmarkBtn">↻ Refresh Benchmark</button>
+        </div>
+      </div>
+
+      <div class="benchmark-grid">
+        <div class="model-list" id="modelLeaderboard">
+          <div style="font-size:0.82rem; color:var(--muted);">Loading model comparison…</div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px; min-width:0;">
+          <div class="benchmark-chart-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+              <div style="font-size:0.82rem; font-weight:700; color:var(--text);">Actual Sensor vs. Top 3 Forecast Models</div>
+              <div class="series-pills" id="benchmarkMetricPills">
+                <button class="series-btn active" data-bmetric="temp">🌡 Temp (°C)</button>
+                <button class="series-btn" data-bmetric="hum">💧 Humidity (%)</button>
+                <button class="series-btn" data-bmetric="lux">☀ Light (Est. Lux)</button>
+              </div>
+            </div>
+            <div style="position:relative; flex:1; min-height:220px;">
+              <canvas id="benchmarkChart" style="width:100%; height:220px;"></canvas>
+            </div>
+            <div id="benchmarkLegend" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; font-size:0.72rem; color:var(--muted);"></div>
+          </div>
+
+          <!-- 7-Day Rain Verification: Real Station Rain (Top) vs. Best Forecast Model (Bottom) -->
+          <div class="benchmark-chart-box" id="rainVerifyBox">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+              <div style="font-size:0.86rem; font-weight:800; color:var(--text);" id="rainVerifyTitle">
+                7-Day Rain Verification — Your Station vs. Best Model
+              </div>
+              <span class="rain-alert-pill is-dry" id="rainVerifyPill">Collecting rain data…</span>
+            </div>
+            <div style="position:relative; height:250px;">
+              <canvas id="rainVerifyChart" style="width:100%; height:250px;"></canvas>
+              <div id="rainVerifyTooltip" style="display:none; position:absolute; pointer-events:none; background:#0d2318; border:1px solid #38bdf8; border-radius:8px; padding:8px 10px; font-size:0.76rem; color:#f0fdf4; box-shadow:0 4px 12px rgba(0,0,0,0.45); z-index:10; min-width:145px;"></div>
+            </div>
+            <div id="rainVerifyLegend" style="display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; font-size:0.72rem; color:var(--muted);">
+              <span><strong style="color:#38bdf8;">▮</strong> Top: Your Station Wetness (% · 0–100%)</span>
+              <span><strong style="color:#f8fafc;">▮</strong> Bottom: #1 Model Forecast (mm/h)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Device Power & ESP32 Control (Below Forecast Benchmark) -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Device Power &amp; ESP32 Control</div>
+      </div>
+
+      <div class="bat-panel">
+        <div class="bat-panel-head">
+          <span style="font-weight:700; color:var(--text);">🔋 Battery &amp; Solar Progress</span>
+          <span class="bat-status-pill" id="batStatusPill">--</span>
+        </div>
+        <div style="display:flex; align-items:baseline; gap:10px; margin-bottom:8px;">
+          <span id="batVal" style="font-size:1.7rem; font-weight:800; color:#f0fdf4;">--</span>
+          <span id="batSub" style="font-size:0.8rem; color:var(--muted);">USB power</span>
+        </div>
+        <div class="bat-bar-track">
+          <div class="bat-bar-fill" id="batBarFill"></div>
+        </div>
+        <div class="bat-panel-meta">
+          <span id="batPanelLeft">--% remaining</span>
+          <span id="batTrendText">Trend: --</span>
+        </div>
+        <div style="margin-top:6px; font-size:0.78rem; color:#86efac; font-weight:600;" id="batProjection">
+          ⏳ Est. Runtime Left: --
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:10px;">
+          <div class="series-pills" id="batRangePills">
+            <button class="series-btn" data-hours="6">6H</button>
+            <button class="series-btn active" data-hours="24">24H</button>
+            <button class="series-btn" data-hours="72">3D</button>
+            <button class="series-btn" data-hours="168">7D</button>
+            <button class="series-btn" data-hours="0">ALL</button>
+          </div>
+          <div class="series-pills" id="batPanControl">
+            <button class="series-btn" id="batPanPrev" title="Previous window">◀</button>
+            <button class="series-btn active" id="batPanLive" title="Jump to Live">Live</button>
+            <button class="series-btn" id="batPanNext" title="Next window">▶</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.72rem; color:var(--muted); margin-top:8px;">
+          <span><span style="color:#38bdf8;">●</span> Solar Charging</span>
+          <span><span style="color:#4ade80;">●</span> Steady</span>
+          <span><span style="color:#f97316;">●</span> Discharging</span>
+        </div>
+        <div style="position:relative; margin-top:6px;">
+          <canvas id="batteryChart" width="520" height="140" style="width:100%; height:140px; display:block; background:#07130e; border:1px solid var(--border-soft); border-radius:8px;"></canvas>
+          <div id="batTooltip" style="display:none; position:absolute; pointer-events:none; background:#0d2318; border:1px solid #4ade80; border-radius:8px; padding:6px 9px; font-size:0.75rem; color:#f0fdf4; box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
+        </div>
+      </div>
+
+      <div class="esp-strip">
+        <div class="esp-badges">
+          <span>⚡ ESP32</span>
+          <span class="online-dot" id="onlineBadge">Online</span>
+          <span class="bat-status-pill" id="espPowerState">--</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button class="esp-summary-btn" id="quickLcdBtn" style="padding:6px 12px; font-size:0.78rem;" title="Click to toggle LCD Backlight ON/OFF">
             <span>💡 LCD: <strong id="lcdSummary">ON</strong></span>
           </button>
-          <button class="esp-summary-btn" id="openControlBtn">⚙ Control ESP32</button>
+          <button class="esp-summary-btn" id="openControlBtn" style="padding:6px 12px; font-size:0.78rem;">⚙ Control ESP32</button>
         </div>
-      </section>
+      </div>
 
-      <!-- Right Column: Combined 3-in-1 Climate Chart + CocoScale Link -->
-      <section class="card">
-        <div class="card-head">
-          <div class="card-title">Climate Curve — Temp + Humidity + Light</div>
+      <div class="coco-strip" style="margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div class="metric-label" style="margin-bottom:0;">📍 Weather Station Location (Forecast &amp; Benchmark)</div>
+          <span id="locSaveMsg" style="font-size:0.72rem; color:#86efac;"></span>
         </div>
-
-        <div class="chart-controls">
-          <div class="series-pills">
-            <button class="series-btn active" data-series="temp"><span style="color:#f97316;">●</span> Temp (°C)</button>
-            <button class="series-btn active" data-series="hum"><span style="color:#34d399;">●</span> Humidity (%)</button>
-            <button class="series-btn active" data-series="lux"><span style="color:#eab308;">●</span> Light (Lux)</button>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <div class="series-pills" id="rangePills">
-              <button class="series-btn" data-hours="6">6H</button>
-              <button class="series-btn active" data-hours="24">24H</button>
-              <button class="series-btn" data-hours="72">3D</button>
-              <button class="series-btn" data-hours="168">7D</button>
-              <button class="series-btn" data-hours="0">ALL</button>
-            </div>
-            <div class="series-pills" id="panControl">
-              <button class="series-btn" id="panPrev" title="Previous window">◀</button>
-              <button class="series-btn active" id="panLive" title="Jump to Live">Live</button>
-              <button class="series-btn" id="panNext" title="Next window">▶</button>
-            </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+          <label style="flex:1.2; min-width:140px; font-size:0.72rem; color:var(--muted);">
+            Place / Town (MET Malaysia)
+            <input id="locNameInput" type="text" value="Tanjong Karang" style="width:100%; margin-top:4px; background:#07130e; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 9px; font-size:0.8rem;" />
+          </label>
+          <label style="flex:1; min-width:120px; font-size:0.72rem; color:var(--muted);">
+            Latitude
+            <input id="locLatInput" type="number" step="any" value="3.4199278562705193" style="width:100%; margin-top:4px; background:#07130e; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 9px; font-size:0.8rem;" />
+          </label>
+          <label style="flex:1; min-width:120px; font-size:0.72rem; color:var(--muted);">
+            Longitude
+            <input id="locLonInput" type="number" step="any" value="101.20340488628737" style="width:100%; margin-top:4px; background:#07130e; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 9px; font-size:0.8rem;" />
+          </label>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn-sm" id="useGpsLocBtn" type="button" title="Fill Lat/Lon from device GPS">📍 My GPS</button>
+            <button class="btn-sm" id="saveLocationBtn" type="button" style="border-color:#22c55e; background:#143325; color:#86efac;">✓ Save &amp; Apply</button>
           </div>
         </div>
+      </div>
 
-        <div style="position:relative;">
-          <canvas id="combinedChart" width="760" height="310"></canvas>
-          <div id="chartTooltip" style="display:none; position:absolute; pointer-events:none; background:#0d2318; border:1px solid #22c55e; border-radius:8px; padding:8px 10px; font-size:0.76rem; color:#f0fdf4; box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
+      <div class="coco-strip">
+        <div class="metric-label">Linked KH CocoScale Moisture Nodes</div>
+        <div class="coco-items" id="cocoList">
+          <span style="font-size:0.8rem; color:var(--muted);">Loading cocoscale_devices...</span>
         </div>
-
-        <div class="coco-strip">
-          <div class="metric-label">Linked KH CocoScale Moisture Nodes</div>
-          <div class="coco-items" id="cocoList">
-            <span style="font-size:0.8rem; color:var(--muted);">Loading cocoscale_devices...</span>
-          </div>
-        </div>
-      </section>
+      </div>
+    </section>
     </div>
   </main>
 
@@ -873,7 +1350,7 @@
         <div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <strong style="font-size:0.95rem;">KH ClimateSense</strong>
-            <span class="fw-pill" id="footerFwPill">App v1.2.0 · ESP32 FW v1.1</span>
+            <span class="fw-pill" id="footerFwPill">App v1.2.7 · ESP32 FW v1.1</span>
             <span class="live-pill">LIVE FIREBASE</span>
             <span style="font-size:0.76rem; color:var(--muted);">Updated: Nov 2026</span>
           </div>
@@ -888,12 +1365,63 @@
 
       <div class="footer-mid">
         <div>
-          <div style="font-size:0.74rem; font-weight:700; color:#4ade80; letter-spacing:0.05em;" id="footerLatestTitle">LATEST UPDATE (V1.2.0 · FIRMWARE V1.1)</div>
+          <div style="font-size:0.74rem; font-weight:700; color:#4ade80; letter-spacing:0.05em;" id="footerLatestTitle">LATEST UPDATE (V1.2.7 · FIRMWARE V1.1)</div>
           <div style="font-size:0.8rem; color:#cbd5e1; margin-top:5px;">
-            <span class="ver-pill" style="margin-right:6px;">v1.2.0</span>
-            Color-coded Climate Curve toggles, Battery &amp; Solar Progress panel with percentage/hourly chart &amp; runtime projection, and Ultra Deep Sleep LCD-off power saving.
+            <span class="ver-pill" id="footerLatestVer" style="margin-right:6px;">v1.2.53</span>
+            Added the Live MET Malaysia Doppler Rain Radar card right after Climate Curve, synced to your Weather Station Location.
           </div>
           <div id="historyBox" style="display:none; font-size:0.76rem; color:var(--muted); margin-top:6px;">
+            • v1.2.53 (28 Nov 2026): Added Live MET Malaysia Doppler Rain Radar map card right after Climate Curve.<br/>
+            • v1.2.52 (28 Nov 2026): Added editable Weather Station Location (Lat/Lon/Place + GPS) synced to Firebase &amp; all forecasts.<br/>
+            • v1.2.51 (28 Nov 2026): Separated Next 24-Hour Forecast into its own card right after Climate Curve.<br/>
+            • v1.2.50 (28 Nov 2026): Placed Device Power &amp; ESP32 Control below Forecast Model Accuracy — Past 7 Days.<br/>
+            • v1.2.49 (28 Nov 2026): Updated hover tooltips to display "Residual Wet · Low Evap" for plateaued night moisture.<br/>
+            • v1.2.48 (28 Nov 2026): Combined ESP32 status, LCD toggle &amp; Control ESP32 into one unified row.<br/>
+            • v1.2.47 (28 Nov 2026): Filtered residual night wetness from active rain in Climate Curve &amp; 7-Day Rain Benchmark scoring.<br/>
+            • v1.2.46 (28 Nov 2026): Added Night/High-Humidity Residual Wetness plateau detection for MH-RD rain sensor.<br/>
+            • v1.2.45 (28 Nov 2026): Synced Next countdown &amp; gap badge with Night Eco Mode (e.g. Every 30m Night Eco).<br/>
+            • v1.2.44 (28 Nov 2026): Countdown always shows min/sec to next sync cycle (and missed cycles if ESP32 is late).<br/>
+            • v1.2.43 (28 Nov 2026): Moved Next sync countdown &amp; sync gap interval into the Visual Weather Header.<br/>
+            • v1.2.42 (28 Nov 2026): Moved sensor timestamp into the Visual Weather Header as "Synced &lt;time&gt;".<br/>
+            • v1.2.41 (28 Nov 2026): Added Est. Light (Lux from shortwave radiation) &amp; Cloud Cover % to 24h Forecast &amp; Top 3 Model chart.<br/>
+            • v1.2.40 (28 Nov 2026): Ranked Forecast Benchmark &amp; buttons by Rain Hit % first, then Temp &amp; Humidity (60/25/15% weighting).<br/>
+            • v1.2.39 (28 Nov 2026): Fixed Rain (%) overlay gaps on Climate Curve &amp; clamped block at Now.<br/>
+            • v1.2.38 (28 Nov 2026): Ordered 24-Hour Forecast model buttons by accuracy rank with matching leaderboard colors.<br/>
+            • v1.2.37 (28 Nov 2026): Split 7-Day Rain Verification into Top (Station %) &amp; Bottom (#1 Model mm/h) stacked charts.<br/>
+            • v1.2.36 (28 Nov 2026): Merged the 🏆 Most Accurate Model banner directly into the #1 Leaderboard card.<br/>
+            • v1.2.35 (28 Nov 2026): Placed 7-Day Rain Verification chart directly under Actual Sensor vs. Top 3 Forecast Models.<br/>
+            • v1.2.34 (28 Nov 2026): Added 7-Day Rain Verification chart (Your Station % vs. #1 Forecast Model mm/h).<br/>
+            • v1.2.33 (28 Nov 2026): Applied ☀️ Day / 🌙 Night bands &amp; labels to Forecast Model Accuracy charts.<br/>
+            • v1.2.32 (28 Nov 2026): Merged Rain overlay into a seamless whole block across rainy hours on both charts.<br/>
+            • v1.2.31 (28 Nov 2026): Unified Rain overlay style (rain-curtain tint + intensity bars + cap) on the 24-Hour Forecast graph.<br/>
+            • v1.2.30 (28 Nov 2026): Moved Climate Curve `Now → +3h` label above the top gridline to prevent Day/Night overlap.<br/>
+            • v1.2.29 (28 Nov 2026): Strengthened Rain (%) overlay bar opacity &amp; width on the Climate Curve.<br/>
+            • v1.2.28 (28 Nov 2026): Knocked back Daylight background tint &amp; boosted Rain (%) overlay contrast.<br/>
+            • v1.2.27 (28 Nov 2026): Added Rain (%) intensity overlay bars to the Climate Curve &amp; rainPct support in Google Sheets.<br/>
+            • v1.2.26 (28 Nov 2026): Enlarged the floating 3D weather visual by 30%.<br/>
+            • v1.2.25 (28 Nov 2026): Fixed Visual Weather Header time-phase accuracy (added Evening Dusk 6:30–7:30 PM) &amp; live Day, Date &amp; Time.<br/>
+            • v1.2.24 (28 Nov 2026): Restored DWD ICON &amp; JMA GSM into the 7-Day Forecast Benchmark and 24-Hour Forecast.<br/>
+            • v1.2.23 (28 Nov 2026): Added FR ARPEGE &amp; Best Match to the 7-Day Forecast Benchmark and 24-Hour Forecast.<br/>
+            • v1.2.22 (28 Nov 2026): Added 🌡 &amp; 💧 icon badges on the 24-Hour Forecast chart lines.<br/>
+            • v1.2.21 (28 Nov 2026): Added 4-hour past context (-4h → Now → +24h) and Now divider line to the 24-Hour Forecast graph.<br/>
+            • v1.2.20 (28 Nov 2026): Simplified 24-Hour Forecast left Y-axis to show only 20°C–45°C Temperature labels.<br/>
+            • v1.2.19 (28 Nov 2026): Fixed 24-Hour Forecast hover tooltip balloon styling &amp; positioning.<br/>
+            • v1.2.18 (28 Nov 2026): Updated Open-Meteo forecast &amp; benchmark coordinates to exact farm location (3.4199, 101.2034).<br/>
+            • v1.2.17 (28 Nov 2026): Added Next 24-Hour Forecast Timeline (Rain, Temp, Humidity) clickable per model at the top of the Benchmark panel.<br/>
+            • v1.2.16 (28 Nov 2026): Fixed Light (Lux) +3h forecast spike by removing unclamped historical ratio scaling.<br/>
+            • v1.2.15 (28 Nov 2026): Removed DWD ICON &amp; JMA GSM from the 7-Day Forecast Benchmark.<br/>
+            • v1.2.14 (28 Nov 2026): Added MET Malaysia (data.gov.my) with daily Firebase snapshotting to the Forecast Benchmark.<br/>
+            • v1.2.13 (28 Nov 2026): Added 7-Day Forecast Model Accuracy panel (ECMWF, GFS, ICON, JMA, GEM vs. live ESP32 readings).<br/>
+            • v1.2.12 (28 Nov 2026): Adjusted Temperature graph range to 20°C–45°C.<br/>
+            • v1.2.11 (28 Nov 2026): Added 5 grid-aligned Light Intensity (Lux) tick labels on the right Y-axis.<br/>
+            • v1.2.10 (28 Nov 2026): Adjusted Temperature graph range to 15°C–50°C for clearer up/down visibility.<br/>
+            • v1.2.9 (28 Nov 2026): Enlarged floating 3D weather visual overlapping the condition header &amp; removed redundant mini-tags.<br/>
+            • v1.2.8 (28 Nov 2026): Added Visual Weather Condition header with 16 day/night state visuals &amp; Tanjong Karang Lux classification.<br/>
+            • v1.2.7 (28 Nov 2026): Added icon badges at the head of each Climate &amp; Battery graph line.<br/>
+            • v1.2.6 (28 Nov 2026): Color-coded Battery graph segments (Solar Charging vs. Steady vs. Discharging).<br/>
+            • v1.2.5 (28 Nov 2026): Added 3-hour learned Climate Forecast dotted lines (`Now → +3h`) with toggle.<br/>
+            • v1.2.4 (28 Nov 2026): Reorganized Weather vs. Power/ESP32 columns, Rainfall intensity/trend statuses, and unified App version sync.<br/>
+            • v1.2.3 (28 Nov 2026): Every-hour labels &amp; HiDPI 1:1 canvas scaling (zero font distortion on mobile), Firebase `appPrefs` sync.<br/>
             • v1.2.0 (27 Nov 2026): Color-coded chart series buttons, PWA installable app support, Battery % hourly graph &amp; solar charging status.<br/>
             • v1.1.0 (26 Nov 2026): ESP32 Hardware &amp; LCD modal, Night Eco Mode, 4 LCD modes, Smart Saver / Ultra Deep Sleep, and watermark sensor cards.<br/>
             • v1.0.0 (19 Nov 2026): Initial release with Firebase RTDB, Google Sheets logger, and 3-in-1 Climate Curve.
@@ -919,7 +1447,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 style="font-size:1.1rem; font-weight:700;">ESP32 Hardware &amp; LCD — STATION 1</h2>
+          <h2 style="font-size:1.1rem; font-weight:700;">ESP32 Hardware &amp; LCD — Farm Weather Node</h2>
           <div style="font-size:0.78rem; color:var(--muted);">Remotely adjust reading gap, battery sleep &amp; 16×2 LCD backlight without re-flashing.</div>
         </div>
         <button class="modal-close" id="closeModalBtn">✕</button>
@@ -1046,36 +1574,71 @@
   </div>
 
   <script>
+    const APP_VERSION = "1.2.53";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
-    const visible = { temp: true, hum: true, lux: true };
+    const visible = { temp: true, hum: true, lux: true, rain: true };
     let configLoaded = false;
     let lastUpdatedMs = 0;
     let currentReadIntervalSec = 10;
     let history = [];
     try { history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch (_) {}
 
+    function getEffectiveIntervalSec() {
+      const base = Math.max(5, Number(currentReadIntervalSec) || 10);
+      const ecoToggle = document.getElementById("nightEcoToggle");
+      const ecoSecEl = document.getElementById("nightEcoSec");
+      if (ecoToggle && ecoToggle.checked && ecoSecEl) {
+        const hr = new Date().getHours();
+        if (hr >= 19 || hr < 6) {
+          return { sec: Math.max(base, Number(ecoSecEl.value) || 1800), isNightEco: true };
+        }
+      }
+      return { sec: base, isNightEco: false };
+    }
+
+    function updateIntervalBadge() {
+      const { sec, isNightEco } = getEffectiveIntervalSec();
+      const durLabel = sec >= 60 && sec % 60 === 0 ? `${sec / 60}m` : `${sec}s`;
+      const el = document.getElementById("intervalBadge");
+      if (el) {
+        el.textContent = isNightEco ? `Every ${durLabel} (Night Eco)` : `Every ${durLabel}`;
+      }
+    }
+
     function updateCountdown() {
+      updateIntervalBadge();
       const el = document.getElementById("nextCountdown");
       if (!lastUpdatedMs) {
         el.textContent = "⏳ Next: --";
+        el.style.color = "#86efac";
         return;
       }
-      const remSec = Math.max(0, Math.ceil((lastUpdatedMs + currentReadIntervalSec * 1000 - Date.now()) / 1000));
-      if (remSec === 0) {
-        el.textContent = "⏳ Next: due";
-      } else if (remSec >= 60) {
-        const m = Math.floor(remSec / 60);
-        const s = remSec % 60;
-        el.textContent = `⏳ Next: ${m}m ${s}s`;
+      const { sec: effSec } = getEffectiveIntervalSec();
+      const intervalMs = effSec * 1000;
+      const elapsedMs = Math.max(0, Date.now() - lastUpdatedMs);
+      const fmtMinSec = sec => {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+      };
+
+      if (elapsedMs <= intervalMs) {
+        const remSec = Math.max(1, Math.ceil((intervalMs - elapsedMs) / 1000));
+        el.textContent = `⏳ Next: ${fmtMinSec(remSec)}`;
+        el.style.color = "#86efac";
       } else {
-        el.textContent = `⏳ Next: ${remSec}s`;
+        const missed = Math.floor(elapsedMs / intervalMs);
+        const remSec = Math.max(1, Math.ceil((intervalMs - (elapsedMs % intervalMs)) / 1000));
+        el.textContent = `⏳ Next: ${fmtMinSec(remSec)} (${missed} missed)`;
+        el.style.color = missed >= 2 ? "#fbbf24" : "#86efac";
       }
     }
 
     let selectedHours = 24;
     let panOffset = 0;
     let hoverIdx = -1;
+    let showForecast = true;
 
     function updatePanUI() {
       const liveBtn = document.getElementById("panLive");
@@ -1090,6 +1653,39 @@
       document.getElementById("panNext").disabled = (panOffset === 0 || !selectedHours);
     }
 
+    const LOC_STORAGE_KEY = "kh_climatesense_loc_v1";
+    let stationLoc = (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LOC_STORAGE_KEY) || "null");
+        if (saved && Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lon))) {
+          return { name: saved.name || "Tanjong Karang", lat: Number(saved.lat), lon: Number(saved.lon) };
+        }
+      } catch (_) {}
+      return { name: "Tanjong Karang", lat: 3.4199278562705193, lon: 101.20340488628737 };
+    })();
+
+    function syncLocationUI() {
+      const nEl = document.getElementById("locNameInput");
+      const laEl = document.getElementById("locLatInput");
+      const loEl = document.getElementById("locLonInput");
+      if (nEl) nEl.value = stationLoc.name;
+      if (laEl) laEl.value = stationLoc.lat;
+      if (loEl) loEl.value = stationLoc.lon;
+      const subEl = document.getElementById("benchmarkLocSubtitle");
+      if (subEl) {
+        const ns = stationLoc.lat >= 0 ? "N" : "S";
+        const ew = stationLoc.lon >= 0 ? "E" : "W";
+        subEl.textContent = `Backtesting global weather models against your live ESP32 readings in ${stationLoc.name} (${Math.abs(stationLoc.lat).toFixed(3)}° ${ns}, ${Math.abs(stationLoc.lon).toFixed(3)}° ${ew})`;
+      }
+      const rSub = document.getElementById("radarSubtitle");
+      if (rSub) {
+        rSub.textContent = `Real-time radar cloud tracking & rain nowcasting centered on ${stationLoc.name}`;
+      }
+      if (window.radarService && typeof window.radarService.setLocation === "function") {
+        window.radarService.setLocation(stationLoc.lat, stationLoc.lon, stationLoc.name);
+      }
+    }
+
     async function saveAppPrefs() {
       try {
         await fetch(`${RTDB_BASE}/weather_config/weather-01/appPrefs.json`, {
@@ -1097,9 +1693,11 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             visible,
+            forecast: showForecast,
             climate_hours: selectedHours,
             battery_hours: batSelectedHours,
-            battery_mah: Number(document.getElementById("batteryMahInput").value) || 3000
+            battery_mah: Number(document.getElementById("batteryMahInput").value) || 3000,
+            stationLocation: stationLoc
           })
         });
       } catch (_) {}
@@ -1107,6 +1705,20 @@
 
     function applyAppPrefs(prefs) {
       if (!prefs || typeof prefs !== "object") return;
+      if (prefs.stationLocation && Number.isFinite(Number(prefs.stationLocation.lat)) && Number.isFinite(Number(prefs.stationLocation.lon))) {
+        const nextLoc = {
+          name: String(prefs.stationLocation.name || "Tanjong Karang").trim() || "Tanjong Karang",
+          lat: Number(prefs.stationLocation.lat),
+          lon: Number(prefs.stationLocation.lon)
+        };
+        const changed = Math.abs(nextLoc.lat - stationLoc.lat) > 1e-5 || Math.abs(nextLoc.lon - stationLoc.lon) > 1e-5 || nextLoc.name !== stationLoc.name;
+        stationLoc = nextLoc;
+        try { localStorage.setItem(LOC_STORAGE_KEY, JSON.stringify(stationLoc)); } catch (_) {}
+        syncLocationUI();
+        if (changed && typeof loadModelBenchmark === "function") {
+          loadModelBenchmark(true);
+        }
+      }
       if (prefs.visible && typeof prefs.visible === "object") {
         ["temp", "hum", "lux"].forEach(k => {
           if (typeof prefs.visible[k] === "boolean") {
@@ -1115,6 +1727,10 @@
             if (btn) btn.classList.toggle("active", visible[k]);
           }
         });
+      }
+      if (typeof prefs.forecast === "boolean") {
+        showForecast = prefs.forecast;
+        document.getElementById("forecastToggleBtn").classList.toggle("active", showForecast);
       }
       if (prefs.climate_hours !== undefined) {
         selectedHours = Number(prefs.climate_hours);
@@ -1144,6 +1760,14 @@
         drawCombinedChart();
         saveAppPrefs();
       });
+    });
+
+    document.getElementById("forecastToggleBtn").addEventListener("click", () => {
+      showForecast = !showForecast;
+      document.getElementById("forecastToggleBtn").classList.toggle("active", showForecast);
+      hoverIdx = -1;
+      drawCombinedChart();
+      saveAppPrefs();
     });
 
     document.querySelectorAll("#rangePills .series-btn").forEach(btn => {
@@ -1260,6 +1884,159 @@
       return { ctx, w, h };
     }
 
+    function buildClimateForecast(data) {
+      if (!showForecast || panOffset !== 0 || data.length < 2) return [];
+      const last = data[data.length - 1];
+      const lastTs = Number(last.ts);
+
+      // Compute recent slope (per hour) over last ~60-90 mins
+      const slopeWindow = data.filter(p => Number(p.ts) >= lastTs - 5400000);
+      const calcSlopePerHr = key => {
+        const pts = slopeWindow.filter(p => p[key] !== null && p[key] !== undefined);
+        if (pts.length < 2) return 0;
+        const dtHrs = Math.max(0.1, (Number(pts[pts.length - 1].ts) - Number(pts[0].ts)) / 3600000);
+        return (pts[pts.length - 1][key] - pts[0][key]) / dtHrs;
+      };
+      const slopeT = calcSlopePerHr("temp");
+      const slopeH = calcSlopePerHr("hum");
+      const slopeL = calcSlopePerHr("lux");
+
+      // Check if we have historical data at similar time-of-day (>= 18h ago)
+      const pastPts = history.filter(p => Number(p.ts) < lastTs - 18 * 3600000);
+      const lookupTimeOfDay = (targetTs, key) => {
+        if (pastPts.length < 6) return null;
+        const td = new Date(targetTs);
+        const targetMin = td.getHours() * 60 + td.getMinutes();
+        const matches = pastPts.filter(p => {
+          if (p[key] === null || p[key] === undefined) return false;
+          const pd = new Date(Number(p.ts));
+          const pm = pd.getHours() * 60 + pd.getMinutes();
+          const diff = Math.min(Math.abs(pm - targetMin), 1440 - Math.abs(pm - targetMin));
+          return diff <= 25;
+        });
+        if (!matches.length) return null;
+        return matches.reduce((s, p) => s + p[key], 0) / matches.length;
+      };
+
+      const baseHistT = lookupTimeOfDay(lastTs, "temp");
+      const baseHistH = lookupTimeOfDay(lastTs, "hum");
+      const baseHistL = lookupTimeOfDay(lastTs, "lux");
+
+      const forecast = [];
+      const steps = 12; // 12 x 15 min = 3 hours
+      for (let s = 1; s <= steps; s++) {
+        const fTs = lastTs + s * 15 * 60000;
+        const hrsAhead = s * 0.25;
+        const damp = Math.exp(-0.35 * hrsAhead);
+
+        // Temperature prediction
+        let predT = last.temp !== null ? last.temp + slopeT * hrsAhead * damp : null;
+        const histT = lookupTimeOfDay(fTs, "temp");
+        if (predT !== null && histT !== null && baseHistT !== null) {
+          const diurnalT = last.temp + (histT - baseHistT);
+          predT = diurnalT * 0.7 + predT * 0.3;
+        }
+        if (predT !== null) predT = Math.round(Math.max(10, Math.min(55, predT)) * 10) / 10;
+
+        // Humidity prediction
+        let predH = last.hum !== null ? last.hum + slopeH * hrsAhead * damp : null;
+        const histH = lookupTimeOfDay(fTs, "hum");
+        if (predH !== null && histH !== null && baseHistH !== null) {
+          const diurnalH = last.hum + (histH - baseHistH);
+          predH = diurnalH * 0.7 + predH * 0.3;
+        }
+        if (predH !== null) predH = Math.round(Math.max(5, Math.min(100, predH)) * 10) / 10;
+
+        // Light prediction (respects night 7PM-6:30AM = ~0 lx and smooth solar bell without ratio spikes)
+        let predL = null;
+        if (last.lux !== null && last.lux !== undefined) {
+          const fHr = new Date(fTs).getHours() + new Date(fTs).getMinutes() / 60;
+          const curHr = new Date(lastTs).getHours() + new Date(lastTs).getMinutes() / 60;
+          const histL = lookupTimeOfDay(fTs, "lux");
+          if (fHr >= 19.25 || fHr < 6.5) {
+            predL = 0;
+          } else {
+            const solarFactor = Math.max(0, Math.sin(((fHr - 6.5) / 12.75) * Math.PI));
+            const curFactor = Math.max(0.18, Math.sin(((curHr - 6.5) / 12.75) * Math.PI));
+            const solarRatio = Math.min(2.0, solarFactor / curFactor);
+            const solarProj = last.lux * solarRatio;
+            const slopeProj = Math.max(0, last.lux + Math.max(-15000, Math.min(15000, slopeL)) * hrsAhead * damp * 0.4);
+            let blended = solarProj * 0.75 + slopeProj * 0.25;
+            if (histL !== null) {
+              blended = blended * 0.65 + histL * 0.35;
+            }
+            const maxSensibleLux = Math.min(120000, Math.max(last.lux * 1.6, histL || 0, 10000));
+            predL = Math.max(0, Math.min(maxSensibleLux, blended));
+          }
+          predL = Math.round(predL);
+        }
+
+        forecast.push({ ts: fTs, temp: predT, hum: predH, lux: predL, isForecast: true });
+      }
+      return forecast;
+    }
+
+    // Shared MH-RD Rain vs. Residual Night Wetness classifier across historical points
+    function computeRainPointStates(pts) {
+      const states = new Map();
+      let prevRp = null;
+      let lastJumpTs = 0;
+      pts.forEach(p => {
+        if (p.rainPct === null || p.rainPct === undefined) return;
+        const rp = Number(p.rainPct);
+        const ts = Number(p.ts);
+        const hr = new Date(ts).getHours();
+        const isNightOrHumid = (hr >= 19 || hr < 6) || (p.hum !== null && p.hum !== undefined && Number(p.hum) >= 82);
+        const jumpedUp = prevRp === null ? rp >= 25 : (rp - prevRp >= 4 || (prevRp <= 10 && rp >= 25));
+        if (jumpedUp || rp >= 75) lastJumpTs = ts;
+
+        let state = "dry";
+        if (rp <= 5) {
+          state = "dry";
+        } else if (rp < 25) {
+          state = (prevRp !== null && rp - prevRp >= 5) ? "active" : "mist";
+        } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 20 * 60000) {
+          state = "active";
+        } else if (isNightOrHumid) {
+          state = "residual";
+        } else {
+          state = "active";
+        }
+        states.set(p, state);
+        prevRp = rp;
+      });
+      return states;
+    }
+
+    function drawDayNightBands(ctx, pts, xFor, padL, plotW, padT, plotH) {
+      if (!pts || pts.length < 2) return;
+      let bandStartX = padL;
+      let bandIsDay = null;
+      const drawBandLabel = (xStart, xEnd, isDay) => {
+        if (xEnd - xStart < 44) return;
+        ctx.save();
+        ctx.font = "bold 11px Inter, system-ui, sans-serif";
+        ctx.fillStyle = isDay ? "#eab308" : "#94a3b8";
+        ctx.fillText(isDay ? "☀️ Day" : "🌙 Night", xStart + 8, padT + 14);
+        ctx.restore();
+      };
+      for (let i = 0; i < pts.length - 1; i++) {
+        const x1 = xFor(pts[i].ts);
+        const x2 = xFor(pts[i + 1].ts);
+        const hr = new Date(Number(pts[i].ts)).getHours();
+        const isDay = hr >= 6 && hr < 19;
+        ctx.fillStyle = isDay ? "rgba(234, 179, 8, 0.025)" : "rgba(15, 23, 42, 0.26)";
+        ctx.fillRect(x1, padT, Math.max(1, x2 - x1), plotH);
+        if (bandIsDay === null) { bandIsDay = isDay; bandStartX = x1; }
+        else if (isDay !== bandIsDay) {
+          drawBandLabel(bandStartX, x1, bandIsDay);
+          bandIsDay = isDay;
+          bandStartX = x1;
+        }
+      }
+      if (bandIsDay !== null) drawBandLabel(bandStartX, padL + plotW, bandIsDay);
+    }
+
     function drawCombinedChart() {
       const canvas = document.getElementById("combinedChart");
       const { ctx, w, h } = prepareCanvas(canvas);
@@ -1272,86 +2049,211 @@
         return;
       }
 
+      const forecast = buildClimateForecast(data);
+      const allPts = forecast.length ? [...data, ...forecast] : data;
+
       const padL = 44, padR = 58, padT = 24, padB = 50;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
-      const minTs = Number(data[0].ts);
-      const maxTs = Number(data[data.length - 1].ts);
+      const minTs = Number(allPts[0].ts);
+      const maxTs = Number(allPts[allPts.length - 1].ts);
       const spanMs = Math.max(1, maxTs - minTs);
       const xForTs = ts => padL + ((Number(ts) - minTs) / spanMs) * plotW;
 
-      // Day (06:00-19:00) vs Night background bands + labels (aligned to exact timestamps)
-      let bandStartX = padL;
-      let bandIsDay = null;
-      const drawBandLabel = (xStart, xEnd, isDay) => {
-        if (xEnd - xStart < 44) return;
-        ctx.font = "bold 11px Inter, system-ui, sans-serif";
-        ctx.fillStyle = isDay ? "#eab308" : "#94a3b8";
-        ctx.fillText(isDay ? "☀️ Day" : "🌙 Night", xStart + 8, padT + 14);
-      };
-      for (let i = 0; i < data.length - 1; i++) {
-        const x1 = xForTs(data[i].ts);
-        const x2 = xForTs(data[i + 1].ts);
-        const hr = new Date(Number(data[i].ts)).getHours();
-        const isDay = hr >= 6 && hr < 19;
-        ctx.fillStyle = isDay ? "rgba(234, 179, 8, 0.08)" : "rgba(15, 23, 42, 0.34)";
-        ctx.fillRect(x1, padT, Math.max(1, x2 - x1), plotH);
-        if (bandIsDay === null) { bandIsDay = isDay; bandStartX = x1; }
-        else if (isDay !== bandIsDay) {
-          drawBandLabel(bandStartX, x1, bandIsDay);
-          bandIsDay = isDay;
-          bandStartX = x1;
-        }
-      }
-      if (bandIsDay !== null) drawBandLabel(bandStartX, padL + plotW, bandIsDay);
+      // Day (06:00-19:00) vs Night background bands + labels (shared helper)
+      drawDayNightBands(ctx, allPts, xForTs, padL, plotW, padT, plotH);
 
-      // Grid lines (0..100 for Temp & Humidity)
+      // Grid lines (0..100 for Humidity, 20..45°C for Temperature)
+      const TEMP_MIN = 20, TEMP_MAX = 45;
+      const yForVal = (v, minVal, maxVal) => {
+        const clamped = Math.max(minVal, Math.min(maxVal, v));
+        return padT + plotH - ((clamped - minVal) / Math.max(1e-6, maxVal - minVal)) * plotH;
+      };
+
       ctx.strokeStyle = "#1e4432";
       ctx.setLineDash([4, 4]);
       ctx.lineWidth = 1;
-      ctx.fillStyle = "#9ec0ae";
       ctx.font = "11px Inter, system-ui, sans-serif";
+      const tempOnly = visible.temp && !visible.hum;
       [0, 25, 50, 75, 100].forEach(val => {
         const y = padT + plotH - (val / 100) * plotH;
         ctx.beginPath();
         ctx.moveTo(padL, y);
         ctx.lineTo(w - padR, y);
         ctx.stroke();
-        ctx.fillText(String(val), 10, y + 4);
+        if (tempOnly) {
+          const tTick = Math.round(TEMP_MIN + (val / 100) * (TEMP_MAX - TEMP_MIN));
+          ctx.fillStyle = "#f97316";
+          ctx.fillText(`${tTick}°C`, 6, y + 4);
+        } else {
+          ctx.fillStyle = "#9ec0ae";
+          ctx.fillText(String(val), 10, y + 4);
+        }
       });
       ctx.setLineDash([]);
+      if (visible.temp && !tempOnly) {
+        ctx.save();
+        ctx.fillStyle = "#f97316";
+        ctx.font = "bold 10px Inter, system-ui, sans-serif";
+        ctx.fillText(`${TEMP_MAX}°C`, 6, padT + 15);
+        ctx.fillText(`${TEMP_MIN}°C`, 6, padT + plotH - 8);
+        ctx.restore();
+      }
 
-      // Right axis for Lux
-      const maxLux = Math.max(100, ...data.map(p => p.lux ?? 0));
+      // Right axis for Lux (5 grid-aligned labels: 0%, 25%, 50%, 75%, 100%)
+      const maxLux = Math.max(100, ...allPts.map(p => p.lux ?? 0));
+      const fmtLuxTick = v => {
+        if (v <= 0) return "0 lx";
+        if (v < 1000) return `${Math.round(v)} lx`;
+        return `${(v / 1000).toFixed(1).replace(/\.0$/, "")}k lx`;
+      };
       ctx.fillStyle = "#eab308";
-      ctx.fillText(`${Math.round(maxLux)} lx`, w - padR + 6, padT + 6);
-      ctx.fillText("0 lx", w - padR + 6, padT + plotH + 4);
+      ctx.font = "11px Inter, system-ui, sans-serif";
+      [0, 25, 50, 75, 100].forEach(pct => {
+        const y = padT + plotH - (pct / 100) * plotH;
+        const val = (pct / 100) * maxLux;
+        ctx.fillText(fmtLuxTick(val), w - padR + 6, y + 4);
+      });
 
-      const plotLine = (vals, maxVal, color) => {
+      const plotLine = (pts, key, minVal, maxVal, color, dashed = false) => {
+        ctx.save();
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = dashed ? 2.2 : 2.4;
+        if (dashed) {
+          ctx.setLineDash([5, 5]);
+          ctx.globalAlpha = 0.85;
+        }
         ctx.beginPath();
         let started = false;
-        vals.forEach((v, idx) => {
+        pts.forEach(p => {
+          const v = p[key];
           if (v === null || v === undefined) return;
-          const x = xForTs(data[idx].ts);
-          const clamped = Math.max(0, Math.min(maxVal, v));
-          const y = padT + plotH - (clamped / maxVal) * plotH;
+          const x = xForTs(p.ts);
+          const y = yForVal(v, minVal, maxVal);
           if (!started) { ctx.moveTo(x, y); started = true; }
           else ctx.lineTo(x, y);
         });
         ctx.stroke();
+        ctx.restore();
       };
 
-      if (visible.temp) plotLine(data.map(p => p.temp), 100, "#f97316");
-      if (visible.hum)  plotLine(data.map(p => p.hum), 100, "#34d399");
+      if (visible.temp) plotLine(data, "temp", TEMP_MIN, TEMP_MAX, "#f97316", false);
+      if (visible.hum)  plotLine(data, "hum", 0, 100, "#34d399", false);
       if (visible.lux && data.some(p => p.lux !== null && p.lux !== undefined)) {
-        plotLine(data.map(p => p.lux), maxLux, "#eab308");
+        plotLine(data, "lux", 0, maxLux, "#eab308", false);
       }
 
-      // Hover crosshair & dots
-      if (hoverIdx >= 0 && hoverIdx < data.length) {
-        const hx = xForTs(data[hoverIdx].ts);
+      // Rain wetness overlay (active rain = bright block + curtain; residual night wetness = faint ghost bar)
+      const rainPts = data.filter(p => p.rainPct !== null && p.rainPct !== undefined);
+      const rainStates = computeRainPointStates(rainPts);
+      const nowBoundaryX = xForTs(data[data.length - 1].ts);
+      if (visible.rain && rainPts.some(p => p.rainPct > 5)) {
+        rainPts.forEach((p, i) => {
+          const rp = p.rainPct;
+          if (rp <= 5) return;
+          const st = rainStates.get(p) || "active";
+          const x = xForTs(p.ts);
+          const xLeft = i === 0 ? Math.max(padL, x - 6) : (xForTs(rainPts[i - 1].ts) + x) / 2;
+          const xRight = i === rainPts.length - 1 ? nowBoundaryX : (x + xForTs(rainPts[i + 1].ts)) / 2;
+          const x0 = Math.max(padL, xLeft);
+          const wCell = Math.max(1, Math.min(nowBoundaryX, xRight) - x0);
+          const pct = Math.max(0, Math.min(100, Number(rp)));
+          const barH = Math.max(4, (pct / 100) * plotH * 0.85);
+          const yTop = padT + plotH - barH;
+
+          let fillCol = "rgba(103, 232, 249, 0.24)";
+          let capCol  = "rgba(103, 232, 249, 0.75)";
+          if (st === "residual") {
+            fillCol = "rgba(148, 163, 184, 0.14)";
+            capCol  = "rgba(103, 232, 249, 0.35)";
+          } else if (pct >= 75) {
+            fillCol = "rgba(249, 115, 22, 0.45)";
+            capCol  = "#f97316";
+          } else if (pct >= 50) {
+            fillCol = "rgba(129, 140, 248, 0.42)";
+            capCol  = "#818cf8";
+          } else if (pct >= 25) {
+            fillCol = "rgba(56, 189, 248, 0.38)";
+            capCol  = "#38bdf8";
+          }
+
+          if (st === "active" && pct >= 25) {
+            ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+            ctx.fillRect(x0, padT, wCell, plotH);
+          }
+          ctx.fillStyle = fillCol;
+          ctx.fillRect(x0, yTop, wCell, barH);
+          ctx.fillStyle = capCol;
+          ctx.fillRect(x0, yTop, wCell, 2);
+        });
+      }
+
+      // Dotted 3h Forecast lines + "Now" divider
+      if (forecast.length) {
+        const nowX = xForTs(data[data.length - 1].ts);
+        ctx.save();
+        ctx.strokeStyle = "rgba(134, 239, 172, 0.45)";
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(nowX, padT);
+        ctx.lineTo(nowX, padT + plotH);
+        ctx.stroke();
+        ctx.fillStyle = "#86efac";
+        ctx.font = "bold 10px Inter, system-ui, sans-serif";
+        ctx.fillText("Now → +3h", Math.min(padL + plotW - 60, nowX - 10), padT - 6);
+        ctx.restore();
+
+        const fPts = [data[data.length - 1], ...forecast];
+        if (visible.temp) plotLine(fPts, "temp", TEMP_MIN, TEMP_MAX, "#f97316", true);
+        if (visible.hum)  plotLine(fPts, "hum", 0, 100, "#34d399", true);
+        if (visible.lux && data.some(p => p.lux !== null && p.lux !== undefined)) {
+          plotLine(fPts, "lux", 0, maxLux, "#eab308", true);
+        }
+      }
+
+      // Small icon + value badge at the head ("Now") of each solid line
+      const drawLineHead = (pts, key, minVal, maxVal, color, iconText) => {
+        for (let i = pts.length - 1; i >= 0; i--) {
+          const v = pts[i][key];
+          if (v === null || v === undefined) continue;
+          const x = xForTs(pts[i].ts);
+          const y = yForVal(v, minVal, maxVal);
+          ctx.save();
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = "bold 11px Inter, system-ui, sans-serif";
+          const tw = ctx.measureText(iconText).width + 8;
+          const bx = x + tw + 6 <= padL + plotW ? x + 6 : x - tw - 6;
+          const by = Math.max(padT + 10, Math.min(padT + plotH - 10, y));
+          ctx.fillStyle = "rgba(8, 22, 16, 0.85)";
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(bx, by - 9, tw, 18, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(iconText, bx + 4, by + 0.5);
+          ctx.restore();
+          break;
+        }
+      };
+      if (visible.temp) drawLineHead(data, "temp", TEMP_MIN, TEMP_MAX, "#f97316", "🌡");
+      if (visible.hum)  drawLineHead(data, "hum", 0, 100, "#34d399", "💧");
+      if (visible.lux && data.some(p => p.lux !== null && p.lux !== undefined)) {
+        drawLineHead(data, "lux", 0, maxLux, "#eab308", "☀");
+      }
+
+      // Hover crosshair & dots (across actual + forecast)
+      if (hoverIdx >= 0 && hoverIdx < allPts.length) {
+        const pt = allPts[hoverIdx];
+        const hx = xForTs(pt.ts);
         ctx.strokeStyle = "rgba(255,255,255,0.35)";
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
@@ -1360,21 +2262,20 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const pt = data[hoverIdx];
-        const drawDot = (val, maxVal, color) => {
+        const drawDot = (val, minVal, maxVal, color) => {
           if (val === null || val === undefined) return;
-          const y = padT + plotH - (Math.max(0, Math.min(maxVal, val)) / maxVal) * plotH;
+          const y = yForVal(val, minVal, maxVal);
           ctx.fillStyle = color;
           ctx.beginPath();
           ctx.arc(hx, y, 4.5, 0, Math.PI * 2);
           ctx.fill();
         };
-        if (visible.temp) drawDot(pt.temp, 100, "#f97316");
-        if (visible.hum)  drawDot(pt.hum, 100, "#34d399");
-        if (visible.lux)  drawDot(pt.lux, maxLux, "#eab308");
+        if (visible.temp) drawDot(pt.temp, TEMP_MIN, TEMP_MAX, "#f97316");
+        if (visible.hum)  drawDot(pt.hum, 0, 100, "#34d399");
+        if (visible.lux)  drawDot(pt.lux, 0, maxLux, "#eab308");
       }
 
-      drawAngledTimeAxis(ctx, data, padL, plotW, padT, plotH, 13);
+      drawAngledTimeAxis(ctx, allPts, padL, plotW, padT, plotH, 13);
       drawBatteryChart();
     }
 
@@ -1451,6 +2352,14 @@
       }
       ctx.restore();
     }
+    function getBatSegState(data, idx) {
+      const lookback = Math.max(0, idx - 3);
+      const dv = data[idx].batV - data[lookback].batV;
+      if (data[idx].batV >= 4.18 || dv >= 0.015) return { label: "⚡ Solar Charging", color: "#38bdf8" };
+      if (dv <= -0.015) return { label: "📉 Discharging", color: "#f97316" };
+      return { label: "🔋 Steady", color: "#4ade80" };
+    }
+
     function drawBatteryChart() {
       const canvas = document.getElementById("batteryChart");
       const { ctx, w, h } = prepareCanvas(canvas);
@@ -1482,30 +2391,68 @@
         const spanMs = Math.max(1, maxTs - minTs);
         const xForTs = ts => padL + ((Number(ts) - minTs) / spanMs) * plotW;
 
-        // Area fill + line (Percentage 0-100%, positioned by actual timestamp)
+        // Area fill + color-coded line segments (Charging=Blue, Steady=Green, Discharging=Orange)
         ctx.beginPath();
         data.forEach((p, idx) => {
           const x = xForTs(p.ts);
-          const pct = voltToPct(p.batV);
-          const y = padT + plotH - (pct / 100) * plotH;
+          const y = padT + plotH - (voltToPct(p.batV) / 100) * plotH;
           if (idx === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         });
-        ctx.strokeStyle = "#4ade80";
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-
         ctx.lineTo(xForTs(data[data.length - 1].ts), padT + plotH);
         ctx.lineTo(xForTs(data[0].ts), padT + plotH);
         ctx.closePath();
-        ctx.fillStyle = "rgba(74, 222, 128, 0.12)";
+        ctx.fillStyle = "rgba(74, 222, 128, 0.10)";
         ctx.fill();
+
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
+        for (let i = 1; i < data.length; i++) {
+          const x1 = xForTs(data[i - 1].ts);
+          const y1 = padT + plotH - (voltToPct(data[i - 1].batV) / 100) * plotH;
+          const x2 = xForTs(data[i].ts);
+          const y2 = padT + plotH - (voltToPct(data[i].batV) / 100) * plotH;
+          const st = getBatSegState(data, i);
+          ctx.strokeStyle = st.color;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+
+        // Head dot + icon badge at the end of Battery line
+        const lastIdx = data.length - 1;
+        const lx = xForTs(data[lastIdx].ts);
+        const ly = padT + plotH - (voltToPct(data[lastIdx].batV) / 100) * plotH;
+        const lastSt = getBatSegState(data, lastIdx);
+        ctx.save();
+        ctx.fillStyle = lastSt.color;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+        ctx.fill();
+        const bIcon = lastSt.label.startsWith("⚡") ? "⚡" : "🔋";
+        ctx.font = "bold 11px Inter, system-ui, sans-serif";
+        const bw = ctx.measureText(bIcon).width + 8;
+        const bx = lx - bw - 6;
+        const by = Math.max(padT + 10, Math.min(padT + plotH - 10, ly));
+        ctx.fillStyle = "rgba(8, 22, 16, 0.85)";
+        ctx.strokeStyle = lastSt.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(bx, by - 9, bw, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = lastSt.color;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(bIcon, bx + 4, by + 0.5);
+        ctx.restore();
 
         if (batHoverIdx >= 0 && batHoverIdx < data.length) {
           const p = data[batHoverIdx];
           const hx = xForTs(p.ts);
           const hy = padT + plotH - (voltToPct(p.batV) / 100) * plotH;
-          ctx.fillStyle = "#4ade80";
+          ctx.fillStyle = getBatSegState(data, batHoverIdx).color;
           ctx.beginPath();
           ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
           ctx.fill();
@@ -1548,10 +2495,11 @@
       batHoverIdx = findNearestByTs(data, minTs + ratio * (maxTs - minTs));
       const p = data[batHoverIdx];
       const pct = voltToPct(p.batV);
+      const st = getBatSegState(data, batHoverIdx);
       batTooltip.style.display = "block";
-      batTooltip.style.left = `${Math.min(rect.width - 165, Math.max(8, e.clientX - rect.left + 12))}px`;
-      batTooltip.style.top = `${Math.max(6, e.clientY - rect.top - 42)}px`;
-      batTooltip.innerHTML = `<div style="color:#9ec0ae;">${formatTooltipTime(p.ts)}</div><div style="color:#4ade80;">Battery: <strong>${pct}%</strong> (${p.batV.toFixed(2)} V)</div>`;
+      batTooltip.style.left = `${Math.min(rect.width - 175, Math.max(8, e.clientX - rect.left + 12))}px`;
+      batTooltip.style.top = `${Math.max(6, e.clientY - rect.top - 52)}px`;
+      batTooltip.innerHTML = `<div style="color:#9ec0ae;">${formatTooltipTime(p.ts)}</div><div style="color:${st.color};"><strong>${pct}%</strong> (${p.batV.toFixed(2)} V) · ${st.label}</div>`;
       drawBatteryChart();
     });
     batCanvas.addEventListener("mouseleave", () => {
@@ -1565,22 +2513,31 @@
     chartCanvas.addEventListener("mousemove", e => {
       const data = getFilteredHistory();
       if (data.length < 2) return;
+      const forecast = buildClimateForecast(data);
+      const allPts = forecast.length ? [...data, ...forecast] : data;
       const rect = chartCanvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const padL = 44, padR = 58;
       const plotW = rect.width - padL - padR;
       const ratio = Math.max(0, Math.min(1, (mx - padL) / plotW));
-      const minTs = Number(data[0].ts), maxTs = Number(data[data.length - 1].ts);
-      hoverIdx = findNearestByTs(data, minTs + ratio * (maxTs - minTs));
-      const pt = data[hoverIdx];
+      const minTs = Number(allPts[0].ts), maxTs = Number(allPts[allPts.length - 1].ts);
+      hoverIdx = findNearestByTs(allPts, minTs + ratio * (maxTs - minTs));
+      const pt = allPts[hoverIdx];
       tooltip.style.display = "block";
-      tooltip.style.left = `${Math.min(rect.width - 175, Math.max(8, e.clientX - rect.left + 12))}px`;
-      tooltip.style.top = `${Math.max(8, e.clientY - rect.top - 55)}px`;
+      tooltip.style.left = `${Math.min(rect.width - 185, Math.max(8, e.clientX - rect.left + 12))}px`;
+      tooltip.style.top = `${Math.max(8, e.clientY - rect.top - 60)}px`;
+      const tag = pt.isForecast ? ` <span style="color:#86efac; font-weight:700;">(Forecast)</span>` : "";
+      const rainStates = computeRainPointStates(data.filter(p => p.rainPct !== null && p.rainPct !== undefined));
+      const rState = rainStates.get(pt);
+      const rainDesc = rState === "residual"
+        ? "Residual Wet · Low Evap"
+        : (pt.rainPct >= 75 ? "Heavy Rain" : pt.rainPct >= 50 ? "Mod. Rain" : pt.rainPct >= 25 ? "Light Rain" : pt.rainPct > 5 ? "Mist / Dew" : "No Rain");
       tooltip.innerHTML =
-        `<div style="color:#9ec0ae; margin-bottom:3px;">${formatTooltipTime(pt.ts)}</div>` +
+        `<div style="color:#9ec0ae; margin-bottom:3px;">${formatTooltipTime(pt.ts)}${tag}</div>` +
         (pt.temp !== null ? `<div style="color:#f97316;">Temp: <strong>${pt.temp} °C</strong></div>` : "") +
         (pt.hum !== null ? `<div style="color:#34d399;">Humidity: <strong>${pt.hum} %</strong></div>` : "") +
-        (pt.lux !== null ? `<div style="color:#eab308;">Light: <strong>${pt.lux} lx</strong></div>` : "");
+        (pt.lux !== null ? `<div style="color:#eab308;">Light: <strong>${pt.lux} lx</strong></div>` : "") +
+        (pt.rainPct !== null && pt.rainPct !== undefined ? `<div style="color:#38bdf8;">Rain: <strong>${pt.rainPct}% (${rainDesc})</strong></div>` : "");
       drawCombinedChart();
     });
     chartCanvas.addEventListener("mouseleave", () => {
@@ -1588,6 +2545,165 @@
       tooltip.style.display = "none";
       drawCombinedChart();
     });
+
+    function updateWeatherClock() {
+      const el = document.getElementById("weatherDateTime");
+      if (!el) return;
+      const d = new Date();
+      const dayDate = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+      const timeStr = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      el.textContent = `${dayDate} · ${timeStr}`;
+    }
+
+    function getDayPhase(hour, lux) {
+      if (hour >= 19.5 || hour < 6.75) return { label: "Night", isNight: true, overcastMax: 0, partlyMax: 0 };
+      if ((hour >= 6.75 && hour < 7.0) || (hour >= 19.25 && hour < 19.5)) {
+        if (lux !== null && lux < 30) return { label: "Night", isNight: true, overcastMax: 0, partlyMax: 0 };
+      }
+      if (hour >= 6.75 && hour < 7.5)   return { label: "Dawn", isNight: false, overcastMax: 500, partlyMax: 2500 };
+      if (hour >= 7.5  && hour < 9.0)   return { label: "Early Morning", isNight: false, overcastMax: 8000, partlyMax: 25000 };
+      if (hour >= 9.0  && hour < 11.0)  return { label: "Mid-Morning", isNight: false, overcastMax: 20000, partlyMax: 55000 };
+      if (hour >= 11.0 && hour < 15.5)  return { label: "Solar Peak", isNight: false, overcastMax: 25000, partlyMax: 65000 };
+      if (hour >= 15.5 && hour < 17.5)  return { label: "Mid-Afternoon", isNight: false, overcastMax: 20000, partlyMax: 55000 };
+      if (hour >= 17.5 && hour < 18.5)  return { label: "Late Afternoon", isNight: false, overcastMax: 6000, partlyMax: 20000 };
+      return { label: "Evening Dusk", isNight: false, overcastMax: 400, partlyMax: 2500 };
+    }
+
+    function classifyWeatherCondition(weather, rainMeta) {
+      const now = new Date();
+      const hour = now.getHours() + now.getMinutes() / 60;
+      const lux = weather.lux !== undefined ? Number(weather.lux) : null;
+      const temp = weather.dht_valid ? Number(weather.temp_c) : null;
+      const hum = weather.dht_valid ? Number(weather.humidity) : null;
+      const phase = getDayPhase(hour, lux);
+      const suf = phase.isNight ? "night" : "day";
+      const { rPct, rainLabel, isDrying, isEasing, justStarted, isStarting } = rainMeta;
+
+      const tTxt = temp !== null ? `${temp.toFixed(1)}°C` : "--";
+      const hTxt = hum !== null ? `${Math.round(hum)}% RH` : "--";
+      const lTxt = lux !== null ? `${Math.round(lux).toLocaleString()} lx` : "--";
+
+      let icon = `accu_partly_cloudy_${suf}.png`;
+      let title = "Partly Cloudy";
+      let desc = `Farm microclimate at ${tTxt}, ${hTxt}, ${lTxt}.`;
+      let glow = "rgba(234, 179, 8, 0.25)";
+      let skyTag = "Partly Cloudy";
+
+      // 1. Active or transitioning rainfall states take priority
+      if (rPct >= 75 || (!phase.isNight && rPct >= 60 && lux !== null && lux < 5000)) {
+        icon = `accu_thunderstorm_${suf}.png`;
+        title = isEasing ? "Storm Easing" : (phase.isNight ? "Stormy Night" : "Heavy Rain & Storm");
+        desc = `Heavy downpour detected on the farm (wetness ${rPct}%, ${hTxt}). ${!phase.isNight && lux !== null && lux < 8000 ? "Thick storm clouds overhead." : "Stay alert for runoff."}`;
+        glow = "rgba(249, 115, 22, 0.30)";
+        skyTag = "Heavy Storm";
+      } else if (rainMeta.isResidualWet) {
+        icon = phase.isNight ? "accu_overcast_night.png" : "accu_overcast_day.png";
+        title = "Post-Rain · Wet Plate";
+        desc = `No new rainfall detected recently — leftover moisture on sensor (${rPct}% wetness, slow evaporation at ${hTxt}).`;
+        glow = "rgba(103, 232, 249, 0.22)";
+        skyTag = "Low Evap";
+      } else if (rPct >= 50 || (justStarted && rPct >= 45)) {
+        icon = `accu_rain_${suf}.png`;
+        title = isEasing ? "Rain Easing" : (justStarted ? "Rain Just Started" : "Steady Rain");
+        desc = `Active moderate rainfall across the farm (wetness ${rPct}%, ${tTxt}, ${hTxt}).`;
+        glow = "rgba(96, 165, 250, 0.30)";
+        skyTag = "Rainy";
+      } else if ((rPct >= 25 && (isEasing || justStarted)) || (isDrying && rPct > 20)) {
+        icon = `accu_shower_${suf}.png`;
+        title = isDrying ? "Shower Passing" : (justStarted ? "Passing Shower" : "Shower Easing");
+        desc = `Intermittent shower activity (${rainLabel.toLowerCase()}, ${rPct}% wetness) at ${tTxt}.`;
+        glow = "rgba(56, 189, 248, 0.28)";
+        skyTag = "Showers";
+      } else if (rPct >= 25 || isStarting || isDrying) {
+        icon = `accu_drizzle_${suf}.png`;
+        title = isDrying ? "Rain Stopped · Drying" : (isStarting ? "Light Rain Starting" : "Light Drizzle");
+        desc = isDrying
+          ? `Rain has stopped and sensor surface is drying (${rPct}% wetness, ${hTxt}).`
+          : `Light drizzle detected (${rPct}% wetness, ${tTxt}, ${hTxt}).`;
+        glow = "rgba(103, 232, 249, 0.26)";
+        skyTag = isDrying ? "Post-Rain" : "Drizzle";
+      } else if (rPct > 5 || (!phase.isNight && hour < 8.5 && hum !== null && hum >= 90 && lux !== null && lux < 3000)) {
+        icon = `accu_fog_${suf}.png`;
+        title = phase.isNight ? "Humid Night Mist" : "Morning Mist & Dew";
+        desc = `High coastal humidity (${hTxt}) with surface mist or dew (${rPct}% wetness) at ${tTxt}.`;
+        glow = "rgba(148, 163, 184, 0.28)";
+        skyTag = "Misty";
+      } else if (phase.isNight) {
+        // 2. Dry night classification using Humidity + Temp
+        if (hum !== null && hum >= 88) {
+          icon = "accu_overcast_night.png";
+          title = "Humid Cloudy Night";
+          desc = `Warm, humid night (${tTxt}, ${hTxt}) with likely coastal cloud cover and no rain.`;
+          glow = "rgba(129, 140, 248, 0.22)";
+          skyTag = "Cloudy Night";
+        } else if (hum !== null && hum >= 76) {
+          icon = "accu_partly_cloudy_night.png";
+          title = "Partly Cloudy Night";
+          desc = `Mild tropical night (${tTxt}, ${hTxt}) with scattered clouds and dry conditions.`;
+          glow = "rgba(96, 165, 250, 0.22)";
+          skyTag = "Partly Cloudy";
+        } else {
+          icon = "accu_clear_night.png";
+          title = "Clear Night Sky";
+          desc = `Calm, clear night (${tTxt}, ${hTxt}) with dry conditions on the farm.`;
+          glow = "rgba(167, 139, 250, 0.25)";
+          skyTag = "Clear Night";
+        }
+      } else {
+        // 3. Dry daytime classification using Tanjong Karang time-of-day Lux ranges
+        if (lux === null) {
+          icon = "accu_partly_cloudy_day.png";
+          title = "Daylight";
+          desc = `Dry conditions at ${tTxt}, ${hTxt}. Light sensor reading unavailable.`;
+          glow = "rgba(234, 179, 8, 0.22)";
+          skyTag = "Daylight";
+        } else if (lux < phase.overcastMax) {
+          icon = "accu_overcast_day.png";
+          title = "Overcast Sky";
+          desc = `Cloud cover is muting ${phase.label.toLowerCase()} sunlight (${lTxt}) · ${tTxt}, ${hTxt}.`;
+          glow = "rgba(148, 163, 184, 0.28)";
+          skyTag = "Overcast";
+        } else if (lux < phase.partlyMax) {
+          icon = "accu_partly_cloudy_day.png";
+          title = lux >= phase.overcastMax * 1.8 ? "Bright & Hazy" : "Partly Cloudy";
+          desc = `Filtered sunlight through scattered clouds (${lTxt}) · ${tTxt}, ${hTxt}.`;
+          glow = "rgba(250, 204, 21, 0.26)";
+          skyTag = "Partly Cloudy";
+        } else {
+          icon = "accu_clear_day.png";
+          title = (temp !== null && temp >= 33) ? "Hot Direct Sun" : "Clear & Sunny";
+          desc = `Strong direct tropical sunlight (${lTxt}) · ${tTxt}, ${hTxt} with dry conditions.`;
+          glow = "rgba(249, 115, 22, 0.34)";
+          skyTag = "Clear Sun";
+        }
+      }
+
+      const tags = [
+        skyTag,
+        `${rainLabel} · ${rPct}%`,
+        lux !== null ? lTxt : null,
+        temp !== null ? `${temp.toFixed(1)}°C` : null,
+        hum !== null ? `${Math.round(hum)}% RH` : null
+      ].filter(Boolean);
+
+      return { icon, title, desc, glow, phaseLabel: phase.label, tags };
+    }
+
+    function updateWeatherConditionHeader(weather, rainMeta) {
+      updateWeatherClock();
+      const cond = classifyWeatherCondition(weather, rainMeta);
+      const imgEl = document.getElementById("weatherVisualImg");
+      const targetSrc = `./assets/weather/${cond.icon}`;
+      if (imgEl.getAttribute("src") !== targetSrc) {
+        imgEl.setAttribute("src", targetSrc);
+      }
+      imgEl.alt = cond.title;
+      document.getElementById("weatherVisualGlow").style.background =
+        `radial-gradient(circle, ${cond.glow} 0%, transparent 70%)`;
+      document.getElementById("weatherCondTitle").textContent = cond.title;
+      document.getElementById("weatherPhasePill").textContent = cond.phaseLabel;
+      document.getElementById("weatherCondDesc").textContent = cond.desc;
+    }
 
     async function loadTelemetry() {
       try {
@@ -1607,16 +2723,77 @@
           document.getElementById("humVal").textContent = humStr;
           document.getElementById("luxVal").textContent = luxStr;
 
+          let rainMeta = { rPct: 0, rainLabel: "No Rain", isDrying: false, isEasing: false, justStarted: false, isStarting: false, isResidualWet: false };
           if (weather.rain_raw !== undefined) {
-            const rainText = weather.is_raining ? "RAINING" : "DRY";
-            document.getElementById("rainVal").textContent = rainText;
-            document.getElementById("rainTag").textContent = weather.is_raining ? "RAINING" : "LIVE";
-            document.getElementById("rainSub").textContent = `Wetness: ${weather.rain_pct}%`;
+            const rPct = Math.max(0, Math.min(100, Number(weather.rain_pct ?? 0)));
+            const recentRain = history.slice(-6).map(p => p.rainPct).filter(x => x !== null && x !== undefined);
+            const prevRain = recentRain.length ? recentRain[recentRain.length - 1] : rPct;
+            const peakRain = recentRain.length ? Math.max(...recentRain) : rPct;
+            const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && rPct > 5 && rPct <= 45;
+            const isEasing = rPct >= 25 && (prevRain - rPct) >= 6;
+            const justStarted = rPct >= 25 && prevRain <= 10;
+            const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
+
+            // Night / High-Humidity Plateau Detection: MH-RD stays wet with zero/low evaporation after rain stops
+            const hrNow = new Date().getHours();
+            const isNightOrHumid = (hrNow >= 19 || hrNow < 6) || (weather.dht_valid && Number(weather.humidity) >= 82);
+            const wetWindow = history.filter(p => p.rainPct !== null && p.rainPct !== undefined && Number(p.ts) >= Date.now() - 60 * 60000);
+            const hasSustainedPlateau = wetWindow.length >= 2 && (Date.now() - Number(wetWindow[0].ts)) >= 20 * 60000;
+            const noFreshSpike = (rPct - prevRain) < 4 && rPct <= peakRain + 1;
+            const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && rPct >= 15 && rPct < 75;
+
+            let rainLabel = "No Rain";
+            let rainColor = "#38bdf8";
+            let tagText = "LIVE";
+
+            if (justStarted) {
+              rainLabel = "Rain Started";
+              rainColor = "#60a5fa";
+              tagText = "STARTED";
+            } else if (rPct >= 75) {
+              rainLabel = isEasing ? "Easing Up" : "Heavy Rain";
+              rainColor = "#f97316";
+              tagText = isEasing ? "EASING" : "HEAVY RAIN";
+            } else if (isResidualWet) {
+              rainLabel = "Residual Wet";
+              rainColor = "#67e8f9";
+              tagText = "LOW EVAP";
+            } else if (rPct >= 50) {
+              rainLabel = isEasing ? "Easing Up" : "Mod. Rain";
+              rainColor = "#818cf8";
+              tagText = isEasing ? "EASING" : "RAINING";
+            } else if (isDrying) {
+              rainLabel = "Rain Stopped";
+              rainColor = "#67e8f9";
+              tagText = "DRYING";
+            } else if (rPct >= 25) {
+              rainLabel = isEasing ? "Easing Up" : "Light Rain";
+              rainColor = "#60a5fa";
+              tagText = isEasing ? "EASING" : "LIGHT RAIN";
+            } else if (isStarting) {
+              rainLabel = "Starting";
+              rainColor = "#67e8f9";
+              tagText = "STARTING";
+            } else if (rPct > 5) {
+              rainLabel = "Mist / Dew";
+              rainColor = "#67e8f9";
+              tagText = "DAMP";
+            }
+
+            rainMeta = { rPct, rainLabel, isDrying, isEasing, justStarted, isStarting, isResidualWet };
+            const rainValEl = document.getElementById("rainVal");
+            rainValEl.textContent = rainLabel;
+            rainValEl.style.color = rainColor;
+            document.getElementById("rainTag").textContent = tagText;
+            document.getElementById("rainSub").textContent =
+              `MH-RD · GPIO 34 · ${isResidualWet ? "Slow dry " : isDrying ? "Drying " : isEasing ? "Slowing " : ""}${rPct}%`;
           } else {
             document.getElementById("rainVal").textContent = "--";
             document.getElementById("rainTag").textContent = "LIVE";
-            document.getElementById("rainSub").textContent = "Not connected yet";
+            document.getElementById("rainSub").textContent = "MH-RD · GPIO 34 · Not connected";
           }
+
+          updateWeatherConditionHeader(weather, rainMeta);
 
           if (weather.battery_v !== undefined) {
             document.getElementById("batVal").textContent = `${weather.battery_pct}%`;
@@ -1635,7 +2812,8 @@
               temp: weather.dht_valid ? Number(weather.temp_c) : null,
               hum: weather.dht_valid ? Number(weather.humidity) : null,
               lux: weather.lux !== undefined ? Number(weather.lux) : null,
-              batV: weather.battery_v !== undefined ? Number(weather.battery_v) : null
+              batV: weather.battery_v !== undefined ? Number(weather.battery_v) : null,
+              rainPct: weather.rain_pct !== undefined ? Number(weather.rain_pct) : null
             });
             if (history.length > 2000) history = history.slice(-2000);
             try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (_) {}
@@ -1708,7 +2886,7 @@
             projTxt.textContent = "⏳ Est. Runtime Left: Unlimited (USB)";
           }
 
-          document.getElementById("lastChecked").textContent = `Last checked: ${ts}`;
+          document.getElementById("lastChecked").textContent = `Synced ${ts}`;
           if (weather.updated_at) {
             lastUpdatedMs = Number(weather.updated_at);
             updateCountdown();
@@ -1728,8 +2906,10 @@
           document.getElementById("modalMetaText").textContent =
             `Last ESP32 check-in: ${ts} · Wi-Fi ${rssi ?? "--"} dBm · Firmware v${weather.fw_version || "1.1"}`;
           const fwVer = weather.fw_version || "1.1";
-          document.getElementById("footerFwPill").textContent = `App v1.2.0 · ESP32 FW v${fwVer}`;
-          document.getElementById("footerLatestTitle").textContent = `LATEST UPDATE (V1.2.0 · FIRMWARE V${fwVer})`;
+          document.getElementById("headerVerPill").textContent = `v${APP_VERSION}`;
+          document.getElementById("footerLatestVer").textContent = `v${APP_VERSION}`;
+          document.getElementById("footerFwPill").textContent = `App v${APP_VERSION} · ESP32 FW v${fwVer}`;
+          document.getElementById("footerLatestTitle").textContent = `LATEST UPDATE (V${APP_VERSION} · FIRMWARE V${fwVer})`;
 
           drawCombinedChart();
         }
@@ -1747,7 +2927,7 @@
           cocoList.innerHTML = `<span style="font-size:0.8rem; color:var(--muted);">No CocoScale devices found.</span>`;
         }
       } catch (err) {
-        document.getElementById("lastChecked").textContent = "Firebase error: " + err.message;
+        document.getElementById("lastChecked").textContent = "Sync error: " + err.message;
       }
     }
 
@@ -1820,12 +3000,11 @@
           if (cfg.read_interval_sec) {
             currentReadIntervalSec = Number(cfg.read_interval_sec);
             setGapSec(currentReadIntervalSec);
-            document.getElementById("intervalBadge").textContent = `Every ${currentReadIntervalSec}s`;
-            updateCountdown();
           }
           if (cfg.sheet_interval_sec) ensureOption("sheetInterval", String(cfg.sheet_interval_sec));
           if (typeof cfg.night_eco_enabled === "boolean") document.getElementById("nightEcoToggle").checked = cfg.night_eco_enabled;
           if (cfg.night_eco_interval_sec) ensureOption("nightEcoSec", String(cfg.night_eco_interval_sec));
+          updateCountdown();
           if (cfg.lcd_mode) setLcdMode(cfg.lcd_mode);
           else if (typeof cfg.lcd_backlight === "boolean") setLcdMode(cfg.lcd_backlight ? "on" : "text_only");
           if (cfg.power_mode) setPowerMode(cfg.power_mode);
@@ -1918,14 +3097,20 @@
         const json = await res.json();
         if (!json.ok || !Array.isArray(json.items) || json.items.length === 0) return;
 
+        const localRainByTs = new Map();
+        history.forEach(p => {
+          if (p.rainPct !== null && p.rainPct !== undefined) localRainByTs.set(Number(p.ts), p.rainPct);
+        });
         const byTs = new Map();
         json.items.forEach(it => {
-          byTs.set(Number(it.ts), {
-            ts: Number(it.ts),
-            label: new Date(Number(it.ts)).toLocaleTimeString(),
+          const tsNum = Number(it.ts);
+          byTs.set(tsNum, {
+            ts: tsNum,
+            label: new Date(tsNum).toLocaleTimeString(),
             temp: it.temp,
             hum: it.hum,
             lux: it.lux,
+            rainPct: it.rainPct !== undefined ? it.rainPct : (localRainByTs.get(tsNum) ?? null),
             batV: it.batV
           });
         });
@@ -1935,14 +3120,1323 @@
         history = [...byTs.values()].sort((a, b) => Number(a.ts) - Number(b.ts)).slice(-2000);
         try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (_) {}
         drawCombinedChart();
+        evaluateModelBenchmark();
       } catch (_) {}
     }
 
+    // ---- 7-Day Forecast Model Accuracy Benchmark (Open-Meteo vs. ESP32 Actuals) ----
+    const BENCHMARK_MODELS = [
+      { id: "ecmwf_ifs025",             name: "ECMWF IFS",  org: "EU (~9km)",        color: "#38bdf8" },
+      { id: "gfs_seamless",             name: "NOAA GFS",   org: "US Global",        color: "#f97316" },
+      { id: "icon_seamless",            name: "DWD ICON",   org: "German (~13km)",   color: "#2dd4bf" },
+      { id: "jma_seamless",             name: "JMA GSM",    org: "Japan (~20km)",    color: "#fbbf24" },
+      { id: "meteofrance_arpege_world", name: "FR ARPEGE",  org: "Météo-France",     color: "#a78bfa" },
+      { id: "gem_global",               name: "ECCC GEM",   org: "Canada Global",    color: "#f472b6" },
+      { id: "best_match",               name: "Best Match", org: "Open-Meteo Auto",  color: "#eab308" }
+    ];
+    let benchmarkHourlyData = null;
+    let benchmarkLastFetch = 0;
+    let benchmarkResults = [];
+    let benchmarkMetric = "temp";
+    let metSnapshots = {};
+    let metTodayForecast = null;
+    let metForecastRows = [];
+    let selectedForecastModel = "ecmwf_ifs025";
+    let userPickedForecastModel = false;
+    let forecast24Points = [];
+    let forecast24HoverIdx = -1;
+    const MET_CACHE_KEY = "kh_climatesense_met_cache_v2";
+
+    function toLocalDateKey(tsMs) {
+      const d = new Date(tsMs);
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function metTextIndicatesRain(txt) {
+      if (!txt) return false;
+      const s = String(txt).toLowerCase();
+      return s.includes("hujan") || s.includes("ribut") || s.includes("rain") || s.includes("storm") || s.includes("shower");
+    }
+
+    async function loadMetMalaysiaBenchmark(force = false) {
+      try {
+        // 1. Load any existing daily snapshots from Firebase RTDB
+        const snapRes = await fetch(`${RTDB_BASE}/weather_benchmarks/met_malaysia.json`);
+        if (snapRes.ok) {
+          const snapJson = await snapRes.json();
+          if (snapJson && typeof snapJson === "object") metSnapshots = snapJson;
+        }
+      } catch (_) {}
+
+      // 2. Fetch today's MET Malaysia forecast (cached 6h to respect data.gov.my 4 req/min limit)
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem(MET_CACHE_KEY) || "null"); } catch (_) {}
+      const todayKey = toLocalDateKey(Date.now());
+      if (!force && cached && cached.date === todayKey && cached.locName === stationLoc.name && (Date.now() - cached.fetchedAt) < 6 * 3600 * 1000) {
+        metTodayForecast = cached.today;
+        metForecastRows = cached.rows || [];
+      } else {
+        try {
+          let rows = [];
+          const qPlace = encodeURIComponent(stationLoc.name || "Tanjong Karang");
+          const r1 = await fetch(`https://api.data.gov.my/weather/forecast/?contains=${qPlace}@location__location_name`);
+          if (r1.ok) rows = await r1.json();
+          if (!Array.isArray(rows) || rows.length === 0) {
+            const r2 = await fetch("https://api.data.gov.my/weather/forecast/?contains=Kuala%20Selangor@location__location_name");
+            if (r2.ok) rows = await r2.json();
+          }
+          if (Array.isArray(rows) && rows.length > 0) {
+            metForecastRows = rows;
+            const todayRow = rows.find(r => r.date === todayKey) || rows[0];
+            if (todayRow) {
+              metTodayForecast = {
+                date: todayRow.date || todayKey,
+                location: todayRow.location?.location_name || stationLoc.name || "Kuala Selangor",
+                min_temp: Number(todayRow.min_temp),
+                max_temp: Number(todayRow.max_temp),
+                morning_forecast: todayRow.morning_forecast || "",
+                afternoon_forecast: todayRow.afternoon_forecast || "",
+                night_forecast: todayRow.night_forecast || "",
+                summary_forecast: todayRow.summary_forecast || "",
+                saved_at: Date.now()
+              };
+              try {
+                localStorage.setItem(MET_CACHE_KEY, JSON.stringify({ date: todayKey, locName: stationLoc.name, fetchedAt: Date.now(), today: metTodayForecast, rows }));
+              } catch (_) {}
+
+              // Snapshot today's MET forecast to Firebase RTDB for 7-day backtesting
+              if (!metSnapshots[metTodayForecast.date]) {
+                metSnapshots[metTodayForecast.date] = metTodayForecast;
+                fetch(`${RTDB_BASE}/weather_benchmarks/met_malaysia/${metTodayForecast.date}.json`, {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(metTodayForecast)
+                }).catch(() => {});
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    function evaluateMetMalaysia() {
+      const now = Date.now();
+      const weekAgo = now - 7 * 86400_000;
+      const dailyActuals = new Map();
+
+      history.forEach(p => {
+        const ts = Number(p.ts);
+        if (!ts || ts < weekAgo || ts > now) return;
+        const dKey = toLocalDateKey(ts);
+        const hr = new Date(ts).getHours();
+        const period = (hr >= 6 && hr < 12) ? "morning" : (hr >= 12 && hr < 19) ? "afternoon" : "night";
+        if (!dailyActuals.has(dKey)) {
+          dailyActuals.set(dKey, { tMin: Infinity, tMax: -Infinity, tN: 0, rain: { morning: null, afternoon: null, night: null } });
+        }
+        const d = dailyActuals.get(dKey);
+        if (p.temp !== null && p.temp !== undefined) {
+          const t = Number(p.temp);
+          d.tMin = Math.min(d.tMin, t);
+          d.tMax = Math.max(d.tMax, t);
+          d.tN++;
+        }
+        if (p.rainPct !== null && p.rainPct !== undefined) {
+          const rp = Number(p.rainPct);
+          d.rain[period] = d.rain[period] === null ? rp : Math.max(d.rain[period], rp);
+        }
+      });
+
+      let tErrSum = 0, tCnt = 0;
+      let rHit = 0, rCnt = 0;
+      let daysMatched = 0;
+
+      Object.entries(metSnapshots).forEach(([dKey, snap]) => {
+        const act = dailyActuals.get(dKey);
+        if (!act || !snap) return;
+        let matchedThisDay = false;
+        if (act.tN >= 3 && Number.isFinite(snap.min_temp) && Number.isFinite(snap.max_temp)) {
+          tErrSum += Math.abs(act.tMin - snap.min_temp) + Math.abs(act.tMax - snap.max_temp);
+          tCnt += 2;
+          matchedThisDay = true;
+        }
+        [
+          ["morning", snap.morning_forecast],
+          ["afternoon", snap.afternoon_forecast],
+          ["night", snap.night_forecast]
+        ].forEach(([per, txt]) => {
+          if (act.rain[per] !== null && txt) {
+            const actualRain = act.rain[per] >= 25;
+            const predRain = metTextIndicatesRain(txt);
+            if (actualRain === predRain) rHit++;
+            rCnt++;
+            matchedThisDay = true;
+          }
+        });
+        if (matchedThisDay) daysMatched++;
+      });
+
+      const maeT = tCnt ? tErrSum / tCnt : null;
+      const tempAcc = maeT !== null ? Math.max(0, Math.min(100, 100 - maeT * 10)) : null;
+      const rainAcc = rCnt ? (rHit / rCnt) * 100 : null;
+      let overall = 0, wSum = 0;
+      if (rainAcc !== null) { overall += rainAcc * 0.60; wSum += 0.60; }
+      if (tempAcc !== null) { overall += tempAcc * 0.40; wSum += 0.40; }
+      overall = wSum > 0 ? overall / wSum : null;
+
+      return {
+        id: "met_malaysia",
+        name: "MET Malaysia",
+        org: metTodayForecast ? `${metTodayForecast.location} · Official` : "data.gov.my Official",
+        color: "#10b981",
+        maeT,
+        tempAcc,
+        rainAcc,
+        daysMatched,
+        overall,
+        today: metTodayForecast
+      };
+    }
+
+    function toLocalHourKey(tsMs) {
+      const d = new Date(tsMs);
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+    }
+
+    async function loadModelBenchmark(force = false) {
+      if (!force && benchmarkHourlyData && (Date.now() - benchmarkLastFetch) < 30 * 60 * 1000) {
+        evaluateModelBenchmark();
+        return;
+      }
+      const btn = document.getElementById("refreshBenchmarkBtn");
+      if (btn) btn.textContent = "↻ Loading…";
+      try {
+        const modelParam = BENCHMARK_MODELS.map(m => m.id).join(",");
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${stationLoc.lat}&longitude=${stationLoc.lon}&hourly=temperature_2m,relative_humidity_2m,precipitation,shortwave_radiation,cloud_cover&past_days=7&forecast_days=2&timezone=Asia%2FKuala_Lumpur&models=${modelParam}`;
+        const [omRes] = await Promise.all([
+          fetch(url),
+          loadMetMalaysiaBenchmark(force)
+        ]);
+        if (!omRes.ok) throw new Error(`HTTP ${omRes.status}`);
+        const json = await omRes.json();
+        if (json && json.hourly && Array.isArray(json.hourly.time)) {
+          benchmarkHourlyData = json.hourly;
+          benchmarkLastFetch = Date.now();
+        }
+      } catch (err) {
+        document.getElementById("modelLeaderboard").innerHTML =
+          `<div style="font-size:0.82rem; color:#fca5a5;">Could not reach Open-Meteo API (${err.message || "Network error"}).</div>`;
+      } finally {
+        if (btn) btn.textContent = "↻ Refresh Benchmark";
+        evaluateModelBenchmark();
+      }
+    }
+
+    function evaluateModelBenchmark() {
+      if (!benchmarkHourlyData) return;
+      const now = Date.now();
+      const weekAgo = now - 7 * 86400_000;
+
+      // Bucket actual ESP32 readings by local hour (using active-rain filter so residual night wetness isn't scored as rain)
+      const histRainStates = computeRainPointStates(history);
+      const actualBuckets = new Map();
+      history.forEach(p => {
+        const ts = Number(p.ts);
+        if (!ts || ts < weekAgo || ts > now) return;
+        const key = toLocalHourKey(ts);
+        if (!actualBuckets.has(key)) {
+          actualBuckets.set(key, { ts: new Date(key).getTime(), tSum: 0, tN: 0, hSum: 0, hN: 0, lSum: 0, lN: 0, rMax: null, hasActiveRain: false });
+        }
+        const b = actualBuckets.get(key);
+        if (p.temp !== null && p.temp !== undefined) { b.tSum += Number(p.temp); b.tN++; }
+        if (p.hum !== null && p.hum !== undefined)   { b.hSum += Number(p.hum);  b.hN++; }
+        if (p.lux !== null && p.lux !== undefined)   { b.lSum += Number(p.lux);  b.lN++; }
+        if (p.rainPct !== null && p.rainPct !== undefined) {
+          const rp = Number(p.rainPct);
+          b.rMax = b.rMax === null ? rp : Math.max(b.rMax, rp);
+          if (histRainStates.get(p) === "active") b.hasActiveRain = true;
+        }
+      });
+
+      const times = benchmarkHourlyData.time || [];
+      const timeIndex = new Map();
+      times.forEach((t, idx) => timeIndex.set(t, idx));
+
+      const matchedHours = [...actualBuckets.entries()]
+        .filter(([k]) => timeIndex.has(k))
+        .sort((a, b) => a[1].ts - b[1].ts);
+
+      document.getElementById("benchmarkCoveragePill").textContent = `${matchedHours.length}h Matched`;
+
+      if (matchedHours.length === 0) {
+        document.getElementById("modelLeaderboard").innerHTML =
+          `<div style="font-size:0.82rem; color:var(--muted);">Waiting for hourly sensor history within the past 7 days to compare…</div>`;
+        return;
+      }
+
+      benchmarkResults = BENCHMARK_MODELS.map(m => {
+        const tArr = benchmarkHourlyData[`temperature_2m_${m.id}`] || [];
+        const hArr = benchmarkHourlyData[`relative_humidity_2m_${m.id}`] || [];
+        const pArr = benchmarkHourlyData[`precipitation_${m.id}`] || [];
+        const sArr = benchmarkHourlyData[`shortwave_radiation_${m.id}`] || [];
+
+        let tErrSum = 0, tCnt = 0;
+        let hErrSum = 0, hCnt = 0;
+        let rHit = 0, rCnt = 0;
+        const series = [];
+
+        matchedHours.forEach(([k, act]) => {
+          const idx = timeIndex.get(k);
+          const fT = tArr[idx];
+          const fH = hArr[idx];
+          const fP = pArr[idx];
+          const fS = sArr[idx];
+          const aT = act.tN ? act.tSum / act.tN : null;
+          const aH = act.hN ? act.hSum / act.hN : null;
+          const aL = act.lN ? act.lSum / act.lN : null;
+          const fL = fS !== null && fS !== undefined ? Math.round(Number(fS) * 110) : null;
+
+          if (aT !== null && fT !== null && fT !== undefined) { tErrSum += Math.abs(aT - fT); tCnt++; }
+          if (aH !== null && fH !== null && fH !== undefined) { hErrSum += Math.abs(aH - fH); hCnt++; }
+          if (act.rMax !== null && fP !== null && fP !== undefined) {
+            const actualRain = Boolean(act.hasActiveRain);
+            const predRain = Number(fP) >= 0.2;
+            if (actualRain === predRain) rHit++;
+            rCnt++;
+          }
+          series.push({ ts: act.ts, aT, aH, aL, fT, fH, fL, aR: act.rMax, aActive: act.hasActiveRain, fP: fP !== null && fP !== undefined ? Number(fP) : null });
+        });
+
+        const maeT = tCnt ? tErrSum / tCnt : null;
+        const maeH = hCnt ? hErrSum / hCnt : null;
+        const tempAcc = maeT !== null ? Math.max(0, Math.min(100, 100 - maeT * 10)) : null;
+        const humAcc  = maeH !== null ? Math.max(0, Math.min(100, 100 - maeH)) : null;
+        const rainAcc = rCnt ? (rHit / rCnt) * 100 : null;
+
+        let overall = 0, wSum = 0;
+        if (rainAcc !== null) { overall += rainAcc * 0.60; wSum += 0.60; }
+        if (tempAcc !== null) { overall += tempAcc * 0.25; wSum += 0.25; }
+        if (humAcc !== null)  { overall += humAcc  * 0.15; wSum += 0.15; }
+        overall = wSum > 0 ? overall / wSum : 0;
+
+        return { ...m, maeT, maeH, tempAcc, humAcc, rainAcc, rHit, rCnt, tCnt, overall, series };
+      }).sort((a, b) => {
+        const ra = a.rainAcc ?? -1, rb = b.rainAcc ?? -1;
+        if (Math.abs(rb - ra) > 0.05) return rb - ra;
+        const ta = a.tempAcc ?? -1, tb = b.tempAcc ?? -1;
+        if (Math.abs(tb - ta) > 0.05) return tb - ta;
+        const ha = a.humAcc ?? -1, hb = b.humAcc ?? -1;
+        if (Math.abs(hb - ha) > 0.05) return hb - ha;
+        return b.overall - a.overall;
+      });
+
+      const best = benchmarkResults[0];
+      if (best && best.tCnt > 0) {
+        if (!userPickedForecastModel) selectedForecastModel = best.id;
+      }
+
+      const lbEl = document.getElementById("modelLeaderboard");
+      const metRes = evaluateMetMalaysia();
+      const metRowHtml = (() => {
+        const hasScore = metRes.overall !== null && metRes.daysMatched > 0;
+        const isSel = selectedForecastModel === "met_malaysia";
+        const todaySummary = metRes.today
+          ? `Today (${metRes.today.min_temp}–${metRes.today.max_temp}°C): ${metRes.today.summary_forecast || metRes.today.afternoon_forecast || "Forecast saved"}`
+          : "No data.gov.my forecast loaded yet";
+        const subParts = hasScore
+          ? [
+              metRes.rainAcc !== null ? `<strong style="color:#7dd3fc;">Period Rain Hit ${metRes.rainAcc.toFixed(0)}%</strong>` : "Rain n/a",
+              metRes.maeT !== null ? `Min/Max Temp ±${metRes.maeT.toFixed(1)}°C (${metRes.tempAcc.toFixed(0)}%)` : "Temp collecting",
+              `${metRes.daysMatched}/7d daily snapshot`
+            ]
+          : [todaySummary, "Click to view 24h period forecast"];
+        return `
+          <div class="model-row ${isSel ? "is-selected" : ""}" data-model-id="met_malaysia" style="border-color:${isSel ? "#38bdf8" : "rgba(16,185,129,0.45)"};">
+            <div class="model-row-top">
+              <div class="model-name-wrap">
+                <span class="model-rank" style="background:#064e3b; color:#6ee7b7;">MY</span>
+                <span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:${metRes.color};"></span>
+                <strong style="font-size:0.88rem;">${metRes.name}</strong>
+                <span style="font-size:0.72rem; color:var(--muted);">${metRes.org}</span>
+              </div>
+              <div class="model-score" style="color:#6ee7b7;">
+                ${hasScore ? `${metRes.overall.toFixed(1)}%` : "24h ▶"}
+              </div>
+            </div>
+            <div class="model-bar-bg">
+              <div class="model-bar-fill" style="width:${hasScore ? metRes.overall.toFixed(1) : 0}%; background:${metRes.color};"></div>
+            </div>
+            <div class="model-sub">${subParts.join(" · ")}</div>
+          </div>
+        `;
+      })();
+
+      lbEl.innerHTML = benchmarkResults.map((r, idx) => {
+        const isWin = idx === 0 && r.tCnt > 0;
+        const isSel = selectedForecastModel === r.id;
+        const barColor = isWin ? "#22c55e" : r.color;
+        const tStr = r.maeT !== null ? `Temp ±${r.maeT.toFixed(1)}°C (${r.tempAcc.toFixed(0)}%)` : "Temp --";
+        const hStr = r.maeH !== null ? `Hum ±${r.maeH.toFixed(1)}% (${r.humAcc.toFixed(0)}%)` : "Hum --";
+        const rStr = r.rainAcc !== null ? `Rain Hit ${r.rainAcc.toFixed(0)}%` : "Rain n/a";
+        const winHeader = isWin
+          ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px; font-size:0.69rem; font-weight:800; color:#86efac; letter-spacing:0.04em; text-transform:uppercase;">
+               <span>🏆 Most Accurate Model (Past 7 Days)</span>
+               <span style="color:var(--muted); font-weight:600; text-transform:none;">${matchedHours.length}h matched</span>
+             </div>`
+          : "";
+        return `
+          <div class="model-row ${isWin ? "is-winner" : ""} ${isSel ? "is-selected" : ""}" data-model-id="${r.id}">
+            ${winHeader}
+            <div class="model-row-top">
+              <div class="model-name-wrap">
+                <span class="model-rank">#${idx + 1}</span>
+                <span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:${r.color};"></span>
+                <strong style="font-size:0.88rem;">${r.name}</strong>
+                <span style="font-size:0.72rem; color:var(--muted);">${r.org}</span>
+              </div>
+              <div class="model-score" style="color:${isWin ? "#4ade80" : "#e2e8f0"};">
+                ${r.tCnt > 0 ? `${r.overall.toFixed(1)}%` : "No data"}
+              </div>
+            </div>
+            <div class="model-bar-bg">
+              <div class="model-bar-fill" style="width:${r.tCnt > 0 ? r.overall.toFixed(1) : 0}%; background:${barColor};"></div>
+            </div>
+            <div class="model-sub">
+              <span style="color:#7dd3fc; font-weight:700;">${rStr}</span>
+              <span>·</span>
+              <span>${tStr}</span>
+              <span>·</span>
+              <span>${hStr}</span>
+            </div>
+          </div>
+        `;
+      }).join("") + metRowHtml;
+
+      lbEl.querySelectorAll(".model-row[data-model-id]").forEach(row => {
+        row.addEventListener("click", () => selectForecastModel(row.dataset.modelId));
+      });
+
+      // Reorder top 24h model selector pills by accuracy rank + match leaderboard colors
+      const pillsEl = document.getElementById("forecast24ModelPills");
+      if (pillsEl) {
+        const pillItems = [
+          ...benchmarkResults.map((r, idx) => ({ id: r.id, label: `#${idx + 1} ${r.name}`, color: r.color })),
+          { id: "met_malaysia", label: `MY ${metRes.name}`, color: metRes.color }
+        ];
+        pillsEl.innerHTML = pillItems.map(it =>
+          `<button class="series-btn ${selectedForecastModel === it.id ? "active" : ""}" data-fmodel="${it.id}" data-fcolor="${it.color}"><span style="color:${it.color};">●</span> ${it.label}</button>`
+        ).join("");
+        pillsEl.querySelectorAll(".series-btn").forEach(btn => {
+          btn.addEventListener("click", () => selectForecastModel(btn.dataset.fmodel));
+        });
+      }
+
+      selectForecastModel(selectedForecastModel, false);
+      drawBenchmarkChart();
+      drawRainVerifyChart();
+    }
+
+    function drawBenchmarkChart() {
+      const canvas = document.getElementById("benchmarkChart");
+      if (!canvas) return;
+      const { ctx, w, h } = prepareCanvas(canvas);
+      const top3 = benchmarkResults.filter(r => r.tCnt > 0).slice(0, 3);
+      if (top3.length === 0 || top3[0].series.length < 2) {
+        ctx.fillStyle = "#9ec0ae";
+        ctx.font = "12px Inter, system-ui, sans-serif";
+        ctx.fillText("Need at least 2 matched hours to plot comparison…", 14, h / 2);
+        return;
+      }
+
+      const metric = benchmarkMetric; // "temp" | "hum" | "lux"
+      const isTemp = metric === "temp";
+      const isLux = metric === "lux";
+      const refSeries = top3[0].series;
+      const padL = 44, padR = 14, padT = 16, padB = 34;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const minTs = refSeries[0].ts;
+      const maxTs = refSeries[refSeries.length - 1].ts;
+      const span = Math.max(1, maxTs - minTs);
+      const xFor = ts => padL + ((ts - minTs) / span) * plotW;
+
+      const vals = [];
+      refSeries.forEach(p => {
+        const av = isTemp ? p.aT : (isLux ? p.aL : p.aH);
+        if (av !== null && av !== undefined) vals.push(av);
+      });
+      top3.forEach(m => m.series.forEach(p => {
+        const fv = isTemp ? p.fT : (isLux ? p.fL : p.fH);
+        if (fv !== null && fv !== undefined) vals.push(fv);
+      }));
+      const minV = isLux ? 0 : (isTemp ? Math.floor(Math.min(...vals, 22) - 1) : Math.max(0, Math.floor(Math.min(...vals, 40) - 5)));
+      const maxV = isLux ? Math.max(5000, Math.ceil(Math.max(...vals, 1000) * 1.1)) : (isTemp ? Math.ceil(Math.max(...vals, 36) + 1) : Math.min(100, Math.ceil(Math.max(...vals, 95) + 5)));
+      const yFor = v => padT + plotH - ((v - minV) / Math.max(1, maxV - minV)) * plotH;
+
+      drawDayNightBands(ctx, refSeries, xFor, padL, plotW, padT, plotH);
+
+      // Grid
+      ctx.strokeStyle = "#1e4432";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#9ec0ae";
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      for (let i = 0; i <= 4; i++) {
+        const v = minV + (i / 4) * (maxV - minV);
+        const y = yFor(v);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        const lbl = isLux ? (v <= 0 ? "0" : `${(v / 1000).toFixed(0)}k`) : `${Math.round(v)}${isTemp ? "°" : "%"}`;
+        ctx.fillText(lbl, 6, y + 3);
+      }
+      ctx.setLineDash([]);
+
+      // X-axis date/time ticks
+      const tickCount = Math.min(5, refSeries.length);
+      ctx.fillStyle = "#9ec0ae";
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      for (let i = 0; i < tickCount; i++) {
+        const idx = Math.round((i / Math.max(1, tickCount - 1)) * (refSeries.length - 1));
+        const d = new Date(refSeries[idx].ts);
+        const lbl = d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " +
+                    d.toLocaleTimeString([], { hour: "numeric" });
+        const x = xFor(refSeries[idx].ts);
+        ctx.textAlign = i === 0 ? "left" : (i === tickCount - 1 ? "right" : "center");
+        ctx.fillText(lbl, x, padT + plotH + 16);
+      }
+      ctx.textAlign = "left";
+
+      // Plot Top 3 forecast models (dashed/thin)
+      top3.forEach(m => {
+        ctx.save();
+        ctx.strokeStyle = m.color;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        let started = false;
+        m.series.forEach(p => {
+          const v = isTemp ? p.fT : (isLux ? p.fL : p.fH);
+          if (v === null || v === undefined) return;
+          const x = xFor(p.ts), y = yFor(v);
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Plot Actual ESP32 sensor line (solid bright emerald-white)
+      ctx.save();
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      let started = false;
+      refSeries.forEach(p => {
+        const v = isTemp ? p.aT : (isLux ? p.aL : p.aH);
+        if (v === null || v === undefined) return;
+        const x = xFor(p.ts), y = yFor(v);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      document.getElementById("benchmarkLegend").innerHTML = [
+        `<span><strong style="color:#f8fafc;">━━</strong> Your ESP32 Actual</span>`,
+        ...top3.map((m, i) => `<span><strong style="color:${m.color};">┄┄</strong> #${i + 1} ${m.name} (${m.overall.toFixed(1)}%)</span>`)
+      ].join("");
+    }
+
+    function selectForecastModel(modelId, userAction = true) {
+      if (userAction) userPickedForecastModel = true;
+      selectedForecastModel = modelId;
+
+      document.querySelectorAll("#forecast24ModelPills .series-btn").forEach(btn => {
+        const isSel = btn.dataset.fmodel === modelId;
+        btn.classList.toggle("active", isSel);
+        const col = btn.dataset.fcolor || "";
+        btn.style.borderColor = isSel && col ? col : "";
+        btn.style.color = isSel && col ? "#f8fafc" : "";
+      });
+      document.querySelectorAll("#modelLeaderboard .model-row[data-model-id]").forEach(row => {
+        const isSel = row.dataset.modelId === modelId;
+        row.classList.toggle("is-selected", isSel);
+        if (row.dataset.modelId === "met_malaysia") {
+          row.style.borderColor = isSel ? "#38bdf8" : "rgba(16,185,129,0.45)";
+        }
+      });
+
+      const modelMeta = BENCHMARK_MODELS.find(m => m.id === modelId);
+      const modelTitle = modelId === "met_malaysia" ? "MET Malaysia (Official)" : (modelMeta ? modelMeta.name : modelId);
+      document.getElementById("forecast24Title").textContent = `Next 24-Hour Forecast — ${modelTitle}`;
+
+      drawForecast24Chart();
+    }
+
+    function drawForecast24Chart() {
+      const canvasWrap = document.getElementById("forecast24CanvasWrap");
+      const metWrap = document.getElementById("forecast24MetWrap");
+      const legendEl = document.getElementById("forecast24Legend");
+      const rainPill = document.getElementById("forecast24RainPill");
+
+      if (selectedForecastModel === "met_malaysia") {
+        canvasWrap.style.display = "none";
+        legendEl.style.display = "none";
+        metWrap.style.display = "block";
+
+        const todayKey = toLocalDateKey(Date.now());
+        const tomKey = toLocalDateKey(Date.now() + 86400_000);
+        const todayRow = metForecastRows.find(r => r.date === todayKey) || metTodayForecast;
+        const tomRow = metForecastRows.find(r => r.date === tomKey);
+
+        const periods = [];
+        const hrNow = new Date().getHours();
+        if (todayRow) {
+          if (hrNow < 12) periods.push({ label: "Today Morning", txt: todayRow.morning_forecast, min: todayRow.min_temp, max: todayRow.max_temp });
+          if (hrNow < 19) periods.push({ label: "Today Afternoon", txt: todayRow.afternoon_forecast, min: todayRow.min_temp, max: todayRow.max_temp });
+          periods.push({ label: "Tonight", txt: todayRow.night_forecast, min: todayRow.min_temp, max: todayRow.max_temp });
+        }
+        if (tomRow) {
+          periods.push({ label: "Tomorrow Morning", txt: tomRow.morning_forecast, min: tomRow.min_temp, max: tomRow.max_temp });
+          periods.push({ label: "Tomorrow Afternoon", txt: tomRow.afternoon_forecast, min: tomRow.min_temp, max: tomRow.max_temp });
+          periods.push({ label: "Tomorrow Night", txt: tomRow.night_forecast, min: tomRow.min_temp, max: tomRow.max_temp });
+        }
+
+        if (periods.length === 0) {
+          metWrap.innerHTML = `<div style="font-size:0.82rem; color:var(--muted);">Waiting for MET Malaysia forecast data…</div>`;
+          rainPill.textContent = "MET Malaysia · Loading";
+          rainPill.className = "rain-alert-pill is-dry";
+          return;
+        }
+
+        const rainPeriods = periods.filter(p => metTextIndicatesRain(p.txt));
+        if (rainPeriods.length > 0) {
+          rainPill.textContent = `🌧 Rain Forecast: ${rainPeriods.map(p => p.label).slice(0, 2).join(", ")}${rainPeriods.length > 2 ? "…" : ""}`;
+          rainPill.className = "rain-alert-pill";
+        } else {
+          rainPill.textContent = "☀ Dry Next 24h (MET Malaysia)";
+          rainPill.className = "rain-alert-pill is-dry";
+        }
+
+        metWrap.innerHTML = `<div class="met-period-grid">${periods.slice(0, 5).map(p => {
+          const isRain = metTextIndicatesRain(p.txt);
+          return `
+            <div class="met-period-card ${isRain ? "is-rain" : ""}">
+              <div style="font-size:0.74rem; font-weight:700; color:${isRain ? "#7dd3fc" : "#86efac"}; margin-bottom:4px;">
+                ${isRain ? "🌧" : "☀"} ${p.label}
+              </div>
+              <div style="font-size:0.8rem; font-weight:600; color:var(--text); line-height:1.35;">${p.txt || "--"}</div>
+              <div style="font-size:0.7rem; color:var(--muted); margin-top:5px;">${p.min}°C – ${p.max}°C</div>
+            </div>
+          `;
+        }).join("")}</div>`;
+        return;
+      }
+
+      canvasWrap.style.display = "block";
+      legendEl.style.display = "flex";
+      metWrap.style.display = "none";
+
+      const canvas = document.getElementById("forecast24Chart");
+      const { ctx, w, h } = prepareCanvas(canvas);
+      if (!benchmarkHourlyData || !Array.isArray(benchmarkHourlyData.time)) {
+        ctx.fillStyle = "#9ec0ae";
+        ctx.font = "12px Inter, system-ui, sans-serif";
+        ctx.fillText("Loading 24-hour forecast…", 14, h / 2);
+        return;
+      }
+
+      const tArr = benchmarkHourlyData[`temperature_2m_${selectedForecastModel}`] || [];
+      const hArr = benchmarkHourlyData[`relative_humidity_2m_${selectedForecastModel}`] || [];
+      const pArr = benchmarkHourlyData[`precipitation_${selectedForecastModel}`] || [];
+      const sArr = benchmarkHourlyData[`shortwave_radiation_${selectedForecastModel}`] || [];
+      const cArr = benchmarkHourlyData[`cloud_cover_${selectedForecastModel}`] || [];
+
+      const nowMs = Date.now();
+      const startFloor = nowMs - 4 * 3600 * 1000 - 30 * 60 * 1000;
+      const endCeil = nowMs + 24 * 3600 * 1000 + 30 * 60 * 1000;
+      const pts = [];
+      for (let i = 0; i < benchmarkHourlyData.time.length; i++) {
+        const ts = new Date(benchmarkHourlyData.time[i]).getTime();
+        if (ts >= startFloor && ts <= endCeil && pts.length < 29) {
+          const sw = sArr[i] !== null && sArr[i] !== undefined ? Number(sArr[i]) : null;
+          pts.push({
+            ts,
+            temp: tArr[i] !== null && tArr[i] !== undefined ? Number(tArr[i]) : null,
+            hum: hArr[i] !== null && hArr[i] !== undefined ? Number(hArr[i]) : null,
+            rain: pArr[i] !== null && pArr[i] !== undefined ? Number(pArr[i]) : 0,
+            sw,
+            lux: sw !== null ? Math.round(sw * 110) : null,
+            cloud: cArr[i] !== null && cArr[i] !== undefined ? Math.round(Number(cArr[i])) : null
+          });
+        }
+      }
+      forecast24Points = pts;
+
+      if (pts.length < 2) {
+        ctx.fillStyle = "#9ec0ae";
+        ctx.font = "12px Inter, system-ui, sans-serif";
+        ctx.fillText("No upcoming 24h forecast points for this model.", 14, h / 2);
+        return;
+      }
+
+      // Rain summary pill (computed strictly on upcoming hours >= Now)
+      const futurePts = pts.filter(p => p.ts >= nowMs - 30 * 60 * 1000);
+      const totalRain = futurePts.reduce((s, p) => s + (p.rain || 0), 0);
+      const rainyPts = futurePts.filter(p => p.rain >= 0.1);
+      if (rainyPts.length > 0) {
+        const peak = Math.max(...rainyPts.map(p => p.rain));
+        const firstHr = new Date(rainyPts[0].ts).toLocaleTimeString([], { hour: "numeric" });
+        rainPill.textContent = `🌧 Rain from ${firstHr} · Peak ${peak.toFixed(1)} mm/h (Total ${totalRain.toFixed(1)} mm)`;
+        rainPill.className = "rain-alert-pill";
+      } else {
+        rainPill.textContent = "☀ Dry Next 24h (0.0 mm)";
+        rainPill.className = "rain-alert-pill is-dry";
+      }
+
+      const padL = 42, padR = 46, padT = 18, padB = 34;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const minTs = pts[0].ts;
+      const maxTs = pts[pts.length - 1].ts;
+      const span = Math.max(1, maxTs - minTs);
+      const xFor = ts => padL + ((ts - minTs) / span) * plotW;
+
+      const TEMP_MIN = 20, TEMP_MAX = 45;
+      const yTemp = v => padT + plotH - ((Math.max(TEMP_MIN, Math.min(TEMP_MAX, v)) - TEMP_MIN) / (TEMP_MAX - TEMP_MIN)) * plotH;
+      const yHum = v => padT + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+      const maxLux24 = Math.max(10000, ...pts.map(p => p.lux || 0));
+      const yLux24 = v => padT + plotH - (Math.max(0, Math.min(maxLux24, v)) / maxLux24) * plotH;
+      const maxRain = Math.max(5, Math.ceil(Math.max(...pts.map(p => p.rain || 0)) * 1.2));
+      const yRain = v => padT + plotH - (Math.min(maxRain, Math.max(0, v)) / maxRain) * plotH;
+
+      drawDayNightBands(ctx, pts, xFor, padL, plotW, padT, plotH);
+
+      // Grid lines + left axis (20-45°C Temperature ticks only) + right axis (Rain mm/h)
+      ctx.strokeStyle = "#1e4432";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      [0, 25, 50, 75, 100].forEach(pct => {
+        const y = padT + plotH - (pct / 100) * plotH;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        const tTick = Math.round(TEMP_MIN + (pct / 100) * (TEMP_MAX - TEMP_MIN));
+        ctx.fillStyle = "#f97316";
+        ctx.fillText(`${tTick}°C`, 6, y + 3);
+        const rTick = ((pct / 100) * maxRain).toFixed(maxRain < 10 ? 1 : 0);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText(`${rTick}mm`, w - padR + 5, y + 3);
+      });
+      ctx.setLineDash([]);
+
+      // Subtle tint for past 4h window + "Now" vertical divider
+      if (nowMs > minTs && nowMs < maxTs) {
+        const nowX = xFor(nowMs);
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+        ctx.fillRect(padL, padT, nowX - padL, plotH);
+        ctx.strokeStyle = "rgba(134, 239, 172, 0.55)";
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(nowX, padT);
+        ctx.lineTo(nowX, padT + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#86efac";
+        ctx.font = "bold 10px Inter, system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Now", nowX, padT - 5);
+        ctx.restore();
+      }
+
+      // Rain overlay (seamless whole block across consecutive rainy hours + intensity fill & cap)
+      pts.forEach((p, i) => {
+        if (!p.rain || p.rain < 0.05) return;
+        const x = xFor(p.ts);
+        const xLeft = i === 0 ? padL : (xFor(pts[i - 1].ts) + x) / 2;
+        const xRight = i === pts.length - 1 ? padL + plotW : (x + xFor(pts[i + 1].ts)) / 2;
+        const x0 = Math.max(padL, xLeft);
+        const wCell = Math.max(1, Math.min(padL + plotW, xRight) - x0);
+        const yTop = yRain(p.rain);
+        const barH = Math.max(4, padT + plotH - yTop);
+        let fillCol = "rgba(56, 189, 248, 0.42)";
+        let capCol  = "#38bdf8";
+        if (p.rain >= 5) {
+          fillCol = "rgba(249, 115, 22, 0.50)";
+          capCol  = "#f97316";
+        } else if (p.rain >= 2) {
+          fillCol = "rgba(129, 140, 248, 0.46)";
+          capCol  = "#818cf8";
+        }
+        if (p.rain >= 0.2) {
+          ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+          ctx.fillRect(x0, padT, wCell, plotH);
+        }
+        ctx.fillStyle = fillCol;
+        ctx.fillRect(x0, yTop, wCell, barH);
+        ctx.fillStyle = capCol;
+        ctx.fillRect(x0, yTop, wCell, 2);
+        if (p.rain >= 0.2) {
+          ctx.fillStyle = "#7dd3fc";
+          ctx.font = "bold 9px Inter, system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(p.rain.toFixed(1), x, Math.max(padT + 8, yTop - 4));
+          ctx.textAlign = "left";
+        }
+      });
+
+      // Humidity line
+      ctx.save();
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      let hStarted = false;
+      pts.forEach(p => {
+        if (p.hum === null) return;
+        const x = xFor(p.ts), y = yHum(p.hum);
+        if (!hStarted) { ctx.moveTo(x, y); hStarted = true; } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // Est. Light (Lux) line
+      if (pts.some(p => p.lux !== null)) {
+        ctx.save();
+        ctx.strokeStyle = "#eab308";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let lStarted = false;
+        pts.forEach(p => {
+          if (p.lux === null) return;
+          const x = xFor(p.ts), y = yLux24(p.lux);
+          if (!lStarted) { ctx.moveTo(x, y); lStarted = true; } else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Temperature line
+      ctx.save();
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      let tStarted = false;
+      pts.forEach(p => {
+        if (p.temp === null) return;
+        const x = xFor(p.ts), y = yTemp(p.temp);
+        if (!tStarted) { ctx.moveTo(x, y); tStarted = true; } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // Small icon badges ("🌡", "💧") at the Now point of each line
+      const nowPt = pts.reduce((best, p) => Math.abs(p.ts - nowMs) < Math.abs(best.ts - nowMs) ? p : best, pts[0]);
+      const drawF24Badge = (val, yFn, color, iconText) => {
+        if (val === null || val === undefined) return;
+        const x = xFor(nowPt.ts);
+        const y = yFn(val);
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = "bold 11px Inter, system-ui, sans-serif";
+        const tw = ctx.measureText(iconText).width + 8;
+        const bx = x + tw + 6 <= padL + plotW ? x + 6 : x - tw - 6;
+        const by = Math.max(padT + 10, Math.min(padT + plotH - 10, y));
+        ctx.fillStyle = "rgba(8, 22, 16, 0.85)";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(bx, by - 9, tw, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(iconText, bx + 4, by + 0.5);
+        ctx.restore();
+      };
+      drawF24Badge(nowPt.temp, yTemp, "#f97316", "🌡");
+      drawF24Badge(nowPt.hum,  yHum,  "#34d399", "💧");
+      if (nowPt.lux !== null) drawF24Badge(nowPt.lux, yLux24, "#eab308", "☀");
+
+      // X-axis time labels (every 3h)
+      ctx.fillStyle = "#9ec0ae";
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      pts.forEach((p, idx) => {
+        if (idx % 3 !== 0 && idx !== pts.length - 1) return;
+        const d = new Date(p.ts);
+        const lbl = d.toLocaleTimeString([], { hour: "numeric" });
+        const x = xFor(p.ts);
+        ctx.textAlign = idx === 0 ? "left" : (idx === pts.length - 1 ? "right" : "center");
+        ctx.fillText(lbl, x, padT + plotH + 16);
+      });
+      ctx.textAlign = "left";
+
+      // Hover crosshair
+      if (forecast24HoverIdx >= 0 && forecast24HoverIdx < pts.length) {
+        const pt = pts[forecast24HoverIdx];
+        const hx = xFor(pt.ts);
+        ctx.strokeStyle = "rgba(255,255,255,0.35)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + plotH); ctx.stroke();
+        ctx.setLineDash([]);
+        if (pt.temp !== null) {
+          ctx.fillStyle = "#f97316"; ctx.beginPath(); ctx.arc(hx, yTemp(pt.temp), 4, 0, Math.PI * 2); ctx.fill();
+        }
+        if (pt.hum !== null) {
+          ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc(hx, yHum(pt.hum), 4, 0, Math.PI * 2); ctx.fill();
+        }
+        if (pt.lux !== null) {
+          ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(hx, yLux24(pt.lux), 4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
+    const f24Canvas = document.getElementById("forecast24Chart");
+    const f24Tip = document.getElementById("forecast24Tooltip");
+    f24Canvas.addEventListener("mousemove", e => {
+      if (!forecast24Points.length) return;
+      const rect = f24Canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const plotW = Math.max(1, rect.width - 42 - 46);
+      const minTs = forecast24Points[0].ts;
+      const maxTs = forecast24Points[forecast24Points.length - 1].ts;
+      const targetTs = minTs + Math.max(0, Math.min(1, (mx - 42) / plotW)) * (maxTs - minTs);
+      let bestIdx = 0, bestDist = Infinity;
+      forecast24Points.forEach((p, idx) => {
+        const d = Math.abs(p.ts - targetTs);
+        if (d < bestDist) { bestDist = d; bestIdx = idx; }
+      });
+      forecast24HoverIdx = bestIdx;
+      const pt = forecast24Points[bestIdx];
+      const tLabel = new Date(pt.ts).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+      f24Tip.innerHTML =
+        `<div style="font-weight:700; margin-bottom:3px;">${tLabel}</div>` +
+        `<div style="color:#38bdf8;">Rain: <strong>${pt.rain.toFixed(1)} mm/h</strong></div>` +
+        (pt.temp !== null ? `<div style="color:#f97316;">Temp: <strong>${pt.temp.toFixed(1)} °C</strong></div>` : "") +
+        (pt.hum !== null ? `<div style="color:#34d399;">Humidity: <strong>${Math.round(pt.hum)} %</strong></div>` : "") +
+        (pt.lux !== null ? `<div style="color:#eab308;">Est. Light: <strong>${pt.lux.toLocaleString()} lx</strong> (${Math.round(pt.sw)} W/m²)</div>` : "") +
+        (pt.cloud !== null ? `<div style="color:#94a3b8;">Cloud Cover: <strong>${pt.cloud}%</strong></div>` : "");
+      f24Tip.style.display = "block";
+      f24Tip.style.left = `${Math.min(rect.width - 155, Math.max(10, mx + 14))}px`;
+      f24Tip.style.top = `${Math.max(8, Math.min(rect.height - 90, e.clientY - rect.top - 52))}px`;
+      drawForecast24Chart();
+    });
+    f24Canvas.addEventListener("mouseleave", () => {
+      forecast24HoverIdx = -1;
+      f24Tip.style.display = "none";
+      drawForecast24Chart();
+    });
+
+    document.querySelectorAll("#forecast24ModelPills .series-btn").forEach(btn => {
+      btn.addEventListener("click", () => selectForecastModel(btn.dataset.fmodel));
+    });
+    window.addEventListener("resize", drawForecast24Chart);
+
+    // ---- 7-Day Rain Verification Chart (Real Station Rain vs. Best Accurate Model) ----
+    let rainVerifyPoints = [];
+    let rainVerifyHoverIdx = -1;
+
+    function drawRainVerifyChart() {
+      const canvas = document.getElementById("rainVerifyChart");
+      const titleEl = document.getElementById("rainVerifyTitle");
+      const pillEl = document.getElementById("rainVerifyPill");
+      if (!canvas) return;
+      const { ctx, w, h } = prepareCanvas(canvas);
+      const best = benchmarkResults.find(r => r.tCnt > 0);
+      if (!best || best.series.length < 2) {
+        ctx.fillStyle = "#9ec0ae";
+        ctx.font = "12px Inter, system-ui, sans-serif";
+        ctx.fillText("Waiting for matched hourly readings to compare rain…", 14, h / 2);
+        return;
+      }
+
+      const pts = best.series;
+      rainVerifyPoints = pts;
+      titleEl.textContent = `7-Day Rain Verification — Your Station vs. #1 ${best.name}`;
+      if (best.rCnt > 0) {
+        pillEl.textContent = `Rain Hit: ${best.rainAcc.toFixed(0)}% (${best.rHit}/${best.rCnt}h matched)`;
+        pillEl.className = best.rainAcc >= 70 ? "rain-alert-pill is-dry" : "rain-alert-pill";
+      } else {
+        pillEl.textContent = "Showing model rain (capture rainPct on station to score)";
+        pillEl.className = "rain-alert-pill";
+      }
+
+      const padL = 42, padR = 14, padT = 20, padB = 28, gapMid = 26;
+      const plotW = w - padL - padR;
+      const subH = Math.floor((h - padT - padB - gapMid) / 2);
+      const topY0 = padT;
+      const botY0 = padT + subH + gapMid;
+      const minTs = pts[0].ts;
+      const maxTs = pts[pts.length - 1].ts;
+      const span = Math.max(1, maxTs - minTs);
+      const xFor = ts => padL + ((ts - minTs) / span) * plotW;
+
+      const maxRain = Math.max(5, Math.ceil(Math.max(...pts.map(p => p.fP || 0)) * 1.2));
+      const yPct = v => topY0 + subH - (Math.max(0, Math.min(100, v)) / 100) * subH;
+      const yMm  = v => botY0 + subH - (Math.min(maxRain, Math.max(0, v)) / maxRain) * subH;
+
+      // Shared Day/Night bands on both top & bottom sub-charts
+      drawDayNightBands(ctx, pts, xFor, padL, plotW, topY0, subH);
+      drawDayNightBands(ctx, pts, xFor, padL, plotW, botY0, subH);
+
+      // Sub-chart headers
+      ctx.save();
+      ctx.font = "bold 10px Inter, system-ui, sans-serif";
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText("YOUR STATION RAIN (%)", padL + 2, topY0 - 6);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(`#1 ${best.name.toUpperCase()} FORECAST (mm/h)`, padL + 2, botY0 - 6);
+      ctx.restore();
+
+      // Grids & left Y-axes for both sub-charts
+      ctx.strokeStyle = "#1e4432";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      [0, 50, 100].forEach(pct => {
+        const yt = topY0 + subH - (pct / 100) * subH;
+        ctx.beginPath(); ctx.moveTo(padL, yt); ctx.lineTo(w - padR, yt); ctx.stroke();
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText(`${pct}%`, 6, yt + 3);
+
+        const yb = botY0 + subH - (pct / 100) * subH;
+        ctx.beginPath(); ctx.moveTo(padL, yb); ctx.lineTo(w - padR, yb); ctx.stroke();
+        const rTick = ((pct / 100) * maxRain).toFixed(maxRain < 10 ? 1 : 0);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(`${rTick}mm`, 4, yb + 3);
+      });
+      ctx.setLineDash([]);
+
+      // 1. TOP CHART: Station Rain Wetness seamless block
+      pts.forEach((p, i) => {
+        if (p.aR === null || p.aR === undefined || p.aR <= 5) return;
+        const x = xFor(p.ts);
+        const xLeft = i === 0 ? padL : (xFor(pts[i - 1].ts) + x) / 2;
+        const xRight = i === pts.length - 1 ? padL + plotW : (x + xFor(pts[i + 1].ts)) / 2;
+        const x0 = Math.max(padL, xLeft);
+        const wCell = Math.max(2, Math.min(padL + plotW, xRight) - x0);
+        const pct = Math.max(0, Math.min(100, Number(p.aR)));
+        const barH = Math.max(4, (pct / 100) * subH);
+        const yTop = topY0 + subH - barH;
+        let fillCol = "rgba(103, 232, 249, 0.35)";
+        let capCol  = "#67e8f9";
+        if (p.aR >= 25 && !p.aActive) {
+          fillCol = "rgba(148, 163, 184, 0.14)";
+          capCol  = "rgba(103, 232, 249, 0.35)";
+        } else if (pct >= 75) { fillCol = "rgba(249, 115, 22, 0.55)"; capCol = "#f97316"; }
+        else if (pct >= 50) { fillCol = "rgba(129, 140, 248, 0.50)"; capCol = "#818cf8"; }
+        else if (pct >= 25) { fillCol = "rgba(56, 189, 248, 0.48)"; capCol = "#38bdf8"; }
+        if (p.aActive && pct >= 25) {
+          ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+          ctx.fillRect(x0, topY0, wCell, subH);
+        }
+        ctx.fillStyle = fillCol;
+        ctx.fillRect(x0, yTop, wCell, barH);
+        ctx.fillStyle = capCol;
+        ctx.fillRect(x0, yTop, wCell, 2);
+      });
+
+      // 2. BOTTOM CHART: Best Model Forecast Rain (mm/h) seamless block
+      pts.forEach((p, i) => {
+        if (p.fP === null || p.fP === undefined || p.fP < 0.05) return;
+        const x = xFor(p.ts);
+        const xLeft = i === 0 ? padL : (xFor(pts[i - 1].ts) + x) / 2;
+        const xRight = i === pts.length - 1 ? padL + plotW : (x + xFor(pts[i + 1].ts)) / 2;
+        const x0 = Math.max(padL, xLeft);
+        const wCell = Math.max(2, Math.min(padL + plotW, xRight) - x0);
+        const yTop = yMm(p.fP);
+        const barH = Math.max(3, botY0 + subH - yTop);
+        let fillCol = "rgba(56, 189, 248, 0.45)";
+        let capCol  = "#38bdf8";
+        if (p.fP >= 5) { fillCol = "rgba(249, 115, 22, 0.55)"; capCol = "#f97316"; }
+        else if (p.fP >= 2) { fillCol = "rgba(129, 140, 248, 0.50)"; capCol = "#818cf8"; }
+        if (p.fP >= 0.2) {
+          ctx.fillStyle = "rgba(248, 250, 252, 0.08)";
+          ctx.fillRect(x0, botY0, wCell, subH);
+        }
+        ctx.fillStyle = fillCol;
+        ctx.fillRect(x0, yTop, wCell, barH);
+        ctx.fillStyle = capCol;
+        ctx.fillRect(x0, yTop, wCell, 2);
+      });
+
+      // X-axis date/time labels (spaced by pixel distance so they never collide)
+      ctx.fillStyle = "#9ec0ae";
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      let lastLblX = -999;
+      pts.forEach((p, idx) => {
+        const x = xFor(p.ts);
+        if (idx !== 0 && idx !== pts.length - 1 && (x - lastLblX) < 82) return;
+        if (idx === pts.length - 1 && (x - lastLblX) < 55) return;
+        const d = new Date(p.ts);
+        const lbl = d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " +
+                    d.toLocaleTimeString([], { hour: "numeric" });
+        ctx.textAlign = idx === 0 ? "left" : (idx === pts.length - 1 ? "right" : "center");
+        ctx.fillText(lbl, x, botY0 + subH + 16);
+        lastLblX = x;
+      });
+      ctx.textAlign = "left";
+
+      // Synchronized hover crosshair across both top & bottom charts
+      if (rainVerifyHoverIdx >= 0 && rainVerifyHoverIdx < pts.length) {
+        const pt = pts[rainVerifyHoverIdx];
+        const hx = xFor(pt.ts);
+        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(hx, topY0); ctx.lineTo(hx, topY0 + subH);
+        ctx.moveTo(hx, botY0); ctx.lineTo(hx, botY0 + subH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    const rvCanvas = document.getElementById("rainVerifyChart");
+    const rvTip = document.getElementById("rainVerifyTooltip");
+    rvCanvas.addEventListener("mousemove", e => {
+      if (!rainVerifyPoints.length) return;
+      const rect = rvCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const plotW = Math.max(1, rect.width - 42 - 14);
+      const minTs = rainVerifyPoints[0].ts;
+      const maxTs = rainVerifyPoints[rainVerifyPoints.length - 1].ts;
+      const targetTs = minTs + Math.max(0, Math.min(1, (mx - 42) / plotW)) * (maxTs - minTs);
+      let bestIdx = 0, bestDist = Infinity;
+      rainVerifyPoints.forEach((p, idx) => {
+        const d = Math.abs(p.ts - targetTs);
+        if (d < bestDist) { bestDist = d; bestIdx = idx; }
+      });
+      rainVerifyHoverIdx = bestIdx;
+      const pt = rainVerifyPoints[bestIdx];
+      const tLabel = new Date(pt.ts).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric" });
+      const stStr = pt.aR !== null && pt.aR !== undefined
+        ? `${pt.aR}% (${(pt.aR >= 25 && !pt.aActive) ? "Residual Wet · Low Evap" : pt.aR >= 75 ? "Heavy" : pt.aR >= 50 ? "Mod" : pt.aR >= 25 ? "Light" : pt.aR > 5 ? "Mist" : "No Rain"})`
+        : "No data";
+      const modStr = pt.fP !== null && pt.fP !== undefined ? `${pt.fP.toFixed(1)} mm/h` : "--";
+      rvTip.innerHTML =
+        `<div style="font-weight:700; margin-bottom:3px;">${tLabel}</div>` +
+        `<div style="color:#38bdf8;">Station: <strong>${stStr}</strong></div>` +
+        `<div style="color:#f8fafc;">#1 Model: <strong>${modStr}</strong></div>`;
+      rvTip.style.display = "block";
+      rvTip.style.left = `${Math.min(rect.width - 165, Math.max(10, mx + 14))}px`;
+      rvTip.style.top = `${Math.max(8, Math.min(rect.height - 75, e.clientY - rect.top - 46))}px`;
+      drawRainVerifyChart();
+    });
+    rvCanvas.addEventListener("mouseleave", () => {
+      rainVerifyHoverIdx = -1;
+      rvTip.style.display = "none";
+      drawRainVerifyChart();
+    });
+    window.addEventListener("resize", drawRainVerifyChart);
+
+    syncLocationUI();
+    document.getElementById("useGpsLocBtn").addEventListener("click", () => {
+      const msg = document.getElementById("locSaveMsg");
+      if (!navigator.geolocation) {
+        msg.textContent = "GPS not supported in this browser.";
+        return;
+      }
+      msg.textContent = "Getting GPS…";
+      navigator.geolocation.getCurrentPosition(pos => {
+        document.getElementById("locLatInput").value = pos.coords.latitude.toFixed(6);
+        document.getElementById("locLonInput").value = pos.coords.longitude.toFixed(6);
+        msg.textContent = "GPS loaded — click Save & Apply.";
+      }, err => {
+        msg.textContent = "GPS error: " + err.message;
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+    document.getElementById("saveLocationBtn").addEventListener("click", async () => {
+      const msg = document.getElementById("locSaveMsg");
+      const name = (document.getElementById("locNameInput").value || "").trim() || "Custom Location";
+      const lat = Number(document.getElementById("locLatInput").value);
+      const lon = Number(document.getElementById("locLonInput").value);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        msg.style.color = "#fca5a5";
+        msg.textContent = "Invalid Latitude / Longitude.";
+        return;
+      }
+      stationLoc = { name, lat, lon };
+      try { localStorage.setItem(LOC_STORAGE_KEY, JSON.stringify(stationLoc)); } catch (_) {}
+      syncLocationUI();
+      msg.style.color = "#86efac";
+      msg.textContent = "Saving & refreshing forecasts…";
+      await saveAppPrefs();
+      await loadModelBenchmark(true);
+      msg.textContent = `Applied (${name})`;
+    });
+
+    // ---- Live MET Malaysia / RainViewer Doppler Rain Radar ----
+    class RadarService {
+      constructor() {
+        this.map = null;
+        this.marker = null;
+        this.radarLayers = [];
+        this.frames = [];
+        this.timestamps = [];
+        this.currentFrame = 0;
+        this.isPlaying = false;
+        this.playInterval = null;
+        this.host = "https://tilecache.rainviewer.com";
+      }
+      async init() {
+        const mapEl = document.getElementById("radar-map");
+        if (!mapEl || !window.L) return;
+        if (this.map) { this.map.invalidateSize(); return; }
+        const coords = [stationLoc.lat, stationLoc.lon];
+        this.map = L.map("radar-map", {
+          center: coords,
+          zoom: 8,
+          minZoom: 5,
+          maxZoom: 16,
+          zoomControl: true,
+          attributionControl: false
+        });
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16, attribution: false
+        }).addTo(this.map);
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 16, zIndex: 150, attribution: false
+        }).addTo(this.map);
+
+        const farmIcon = L.divIcon({
+          className: "farm-radar-marker",
+          html: '<div class="farm-radar-pulse"></div><div class="farm-radar-pin">🌱</div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        this.marker = L.marker(coords, { icon: farmIcon }).addTo(this.map);
+        this.updateMarkerPopup();
+
+        this.setupControls();
+        await this.fetchRadarData();
+        setTimeout(() => this.map && this.map.invalidateSize(), 250);
+      }
+      updateMarkerPopup() {
+        if (!this.marker) return;
+        const ns = stationLoc.lat >= 0 ? "N" : "S";
+        const ew = stationLoc.lon >= 0 ? "E" : "W";
+        this.marker.bindPopup(
+          `<div style="font-size:0.8rem; color:#0a1a0e; padding:2px;">` +
+          `<strong style="color:#166534;">📍 ${stationLoc.name}</strong><br>` +
+          `<span style="color:#64748b; font-size:0.72rem;">GPS: ${Math.abs(stationLoc.lat).toFixed(4)}° ${ns}, ${Math.abs(stationLoc.lon).toFixed(4)}° ${ew}</span>` +
+          `</div>`
+        );
+      }
+      setLocation(lat, lon) {
+        if (!this.map) return;
+        const coords = [lat, lon];
+        this.map.setView(coords, this.map.getZoom() || 8);
+        if (this.marker) {
+          this.marker.setLatLng(coords);
+          this.updateMarkerPopup();
+        }
+      }
+      async fetchRadarData() {
+        const lbl = document.getElementById("radar-timestamp-label");
+        try {
+          if (lbl) lbl.innerHTML = "📡 <strong>Radar</strong>: Fetching Doppler feeds...";
+          const resp = await fetch("https://api.rainviewer.com/public/weather-maps.json");
+          if (!resp.ok) throw new Error("Failed to fetch radar timeline");
+          const data = await resp.json();
+          if (!data.radar || !data.radar.past || data.radar.past.length === 0) {
+            if (lbl) lbl.textContent = "Live radar feed temporarily unavailable";
+            return;
+          }
+          this.host = data.host || "https://tilecache.rainviewer.com";
+          const pastFrames = data.radar.past || [];
+          const nowcastFrames = data.radar.nowcast || [];
+          const allFrames = [...pastFrames, ...nowcastFrames];
+          this.frames = allFrames;
+          this.timestamps = allFrames.map(f => f.time);
+
+          const slider = document.getElementById("radar-time-slider");
+          if (slider) {
+            slider.max = allFrames.length - 1;
+            slider.value = pastFrames.length - 1;
+          }
+          this.radarLayers.forEach(l => { try { this.map.removeLayer(l); } catch (_) {} });
+          this.radarLayers = allFrames.map(frame =>
+            L.tileLayer(`${this.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+              opacity: 0, zIndex: 100, maxNativeZoom: 7, maxZoom: 18, tileSize: 256
+            }).addTo(this.map)
+          );
+          this.showFrame(pastFrames.length > 0 ? pastFrames.length - 1 : 0);
+        } catch (_) {
+          if (lbl) lbl.textContent = "Radar feed unavailable";
+        }
+      }
+      showFrame(index) {
+        if (index < 0 || index >= this.radarLayers.length) return;
+        this.currentFrame = index;
+        this.radarLayers.forEach((layer, idx) => layer.setOpacity(idx === index ? 0.78 : 0));
+        const slider = document.getElementById("radar-time-slider");
+        if (slider) slider.value = index;
+        const frame = this.frames[index];
+        const ts = frame ? frame.time : this.timestamps[index];
+        const lbl = document.getElementById("radar-timestamp-label");
+        if (ts && lbl) {
+          const timeStr = new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          const isForecast = frame && frame.path && frame.path.includes("nowcast");
+          lbl.innerHTML = `${isForecast ? "🔮 Forecast" : "📡 Live Doppler"}: <strong>${timeStr}</strong>`;
+        }
+      }
+      togglePlay() {
+        const btn = document.getElementById("radar-play-btn");
+        if (this.isPlaying) {
+          this.pause();
+          if (btn) btn.textContent = "▶ Play";
+        } else {
+          this.isPlaying = true;
+          this.playInterval = setInterval(() => {
+            const next = (this.currentFrame + 1) >= this.radarLayers.length ? 0 : this.currentFrame + 1;
+            this.showFrame(next);
+          }, 750);
+          if (btn) btn.textContent = "⏸ Pause";
+        }
+      }
+      pause() {
+        this.isPlaying = false;
+        if (this.playInterval) { clearInterval(this.playInterval); this.playInterval = null; }
+      }
+      setupControls() {
+        const playBtn = document.getElementById("radar-play-btn");
+        if (playBtn) playBtn.addEventListener("click", () => this.togglePlay());
+        const slider = document.getElementById("radar-time-slider");
+        if (slider) {
+          slider.addEventListener("input", e => {
+            this.pause();
+            const pb = document.getElementById("radar-play-btn");
+            if (pb) pb.textContent = "▶ Play";
+            this.showFrame(parseInt(e.target.value, 10));
+          });
+        }
+      }
+    }
+    window.radarService = new RadarService();
+    window.radarService.init();
+
+    document.getElementById("refreshBenchmarkBtn").addEventListener("click", () => loadModelBenchmark(true));
+    document.querySelectorAll("#benchmarkMetricPills .series-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#benchmarkMetricPills .series-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        benchmarkMetric = btn.dataset.bmetric;
+        drawBenchmarkChart();
+      });
+    });
+    window.addEventListener("resize", drawBenchmarkChart);
+
     drawCombinedChart();
     loadSheetHistory();
+    loadModelBenchmark();
     loadConfig();
     loadTelemetry();
     setInterval(loadTelemetry, 5000);
+    updateWeatherClock();
+    setInterval(updateWeatherClock, 15000);
     setInterval(updateCountdown, 1000);
   </script>
 </body>

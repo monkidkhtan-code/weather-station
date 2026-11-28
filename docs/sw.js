@@ -1,4 +1,4 @@
-const CACHE_NAME = "kh-climatesense-v1.2.3";
+const CACHE_NAME = "kh-climatesense-v1.2.53";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./weather-bg.jpg"];
 
 self.addEventListener("install", e => {

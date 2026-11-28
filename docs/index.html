@@ -1367,10 +1367,13 @@
         <div>
           <div style="font-size:0.74rem; font-weight:700; color:#4ade80; letter-spacing:0.05em;" id="footerLatestTitle">LATEST UPDATE (V1.2.7 · FIRMWARE V1.1)</div>
           <div style="font-size:0.8rem; color:#cbd5e1; margin-top:5px;">
-            <span class="ver-pill" id="footerLatestVer" style="margin-right:6px;">v1.2.53</span>
-            Added the Live MET Malaysia Doppler Rain Radar card right after Climate Curve, synced to your Weather Station Location.
+            <span class="ver-pill" id="footerLatestVer" style="margin-right:6px;">v1.2.56</span>
+            Removed ECMWF AIFS &amp; NOAA GraphCast because Open-Meteo's endpoint currently returns null values for both models.
           </div>
           <div id="historyBox" style="display:none; font-size:0.76rem; color:var(--muted); margin-top:6px;">
+            • v1.2.56 (29 Nov 2026): Removed ECMWF AIFS &amp; NOAA GraphCast (Open-Meteo currently returns all null values for them).<br/>
+            • v1.2.55 (29 Nov 2026): Added AI weather models ECMWF AIFS &amp; NOAA GraphCast to Benchmark &amp; 24-Hour Forecast.<br/>
+            • v1.2.54 (29 Nov 2026): Added CocoScale-style animated falling raindrop streaks to all Rain overlays.<br/>
             • v1.2.53 (28 Nov 2026): Added Live MET Malaysia Doppler Rain Radar map card right after Climate Curve.<br/>
             • v1.2.52 (28 Nov 2026): Added editable Weather Station Location (Lat/Lon/Place + GPS) synced to Firebase &amp; all forecasts.<br/>
             • v1.2.51 (28 Nov 2026): Separated Next 24-Hour Forecast into its own card right after Climate Curve.<br/>
@@ -1574,7 +1577,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.53";
+    const APP_VERSION = "1.2.56";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
     const visible = { temp: true, hum: true, lux: true, rain: true };
@@ -1976,6 +1979,77 @@
       return forecast;
     }
 
+    // Shared MSN/CocoScale-style animated falling raindrop overlay across contiguous rain bands
+    let rainAnimState = { climate: false, f24: false, verify: false, raf: null, lastDraw: 0 };
+
+    function drawAnimatedRainBands(ctx, bands, topY, height) {
+      if (!bands || !bands.length || height <= 20) return;
+      const nowMs = performance.now();
+      ctx.save();
+      for (const b of bands) {
+        const w = Math.max(2, b.px2 - b.px1);
+        const topAlpha = b.intensity >= 0.75 ? 0.26 : (b.intensity >= 0.25 ? 0.18 : 0.10);
+        const midAlpha = b.intensity >= 0.75 ? 0.12 : (b.intensity >= 0.25 ? 0.08 : 0.04);
+        const bandGrad = ctx.createLinearGradient(0, topY, 0, topY + height);
+        bandGrad.addColorStop(0, `rgba(78, 168, 238, ${topAlpha})`);
+        bandGrad.addColorStop(0.65, `rgba(56, 189, 248, ${midAlpha})`);
+        bandGrad.addColorStop(1, "rgba(56, 189, 248, 0.02)");
+        ctx.fillStyle = bandGrad;
+        ctx.fillRect(b.px1, topY, w, height);
+
+        const colStep = b.intensity >= 0.75 ? 18 : (b.intensity >= 0.25 ? 26 : 36);
+        const rowStep = b.intensity >= 0.75 ? 34 : (b.intensity >= 0.25 ? 46 : 60);
+        const fallSpeed = b.intensity >= 0.75 ? 0.095 : (b.intensity >= 0.25 ? 0.070 : 0.048);
+        const spanH = Math.max(36, height - 24);
+        const fallShift = (nowMs * fallSpeed) % spanH;
+
+        for (let rx = b.px1 + 6; rx < b.px1 + w - 3; rx += colStep) {
+          for (let baseY = topY + 8; baseY < topY + height; baseY += rowStep) {
+            const h1 = Math.abs(Math.sin(rx * 12.9898 + baseY * 78.233) * 43758.5453) % 1;
+            const h2 = Math.abs(Math.sin(rx * 39.346 + baseY * 11.135) * 24634.6345) % 1;
+            const sx = rx + (h1 - 0.5) * (colStep * 0.55);
+            const rawY = ((baseY - topY + fallShift + h2 * rowStep) % spanH) + topY + 20;
+            if (sx < b.px1 + 2 || sx > b.px1 + w - 2 || rawY < topY + 22 || rawY > topY + height - 2) continue;
+
+            const streakLen = 8 + h1 * 13;
+            const sGrad = ctx.createLinearGradient(0, rawY - streakLen, 0, rawY);
+            sGrad.addColorStop(0, "rgba(186, 230, 253, 0.0)");
+            sGrad.addColorStop(1, b.intensity >= 0.75 ? "rgba(224, 242, 254, 0.82)" : "rgba(186, 230, 253, 0.62)");
+            ctx.strokeStyle = sGrad;
+            ctx.lineWidth = h2 > 0.65 ? 1.4 : 1.0;
+            ctx.beginPath();
+            ctx.moveTo(sx, rawY - streakLen);
+            ctx.lineTo(sx, rawY);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function ensureRainAnimLoop() {
+      const anyActive = rainAnimState.climate || rainAnimState.f24 || rainAnimState.verify;
+      if (!anyActive) {
+        if (rainAnimState.raf) { cancelAnimationFrame(rainAnimState.raf); rainAnimState.raf = null; }
+        return;
+      }
+      if (rainAnimState.raf) return;
+      const tick = ts => {
+        if (!(rainAnimState.climate || rainAnimState.f24 || rainAnimState.verify)) {
+          rainAnimState.raf = null;
+          return;
+        }
+        if (!document.hidden && ts - rainAnimState.lastDraw >= 45) {
+          rainAnimState.lastDraw = ts;
+          if (rainAnimState.climate) drawCombinedChart();
+          if (rainAnimState.f24) drawForecast24Chart();
+          if (rainAnimState.verify) drawRainVerifyChart();
+        }
+        rainAnimState.raf = requestAnimationFrame(tick);
+      };
+      rainAnimState.raf = requestAnimationFrame(tick);
+    }
+
     // Shared MH-RD Rain vs. Residual Night Wetness classifier across historical points
     function computeRainPointStates(pts) {
       const states = new Map();
@@ -2143,50 +2217,68 @@
         plotLine(data, "lux", 0, maxLux, "#eab308", false);
       }
 
-      // Rain wetness overlay (active rain = bright block + curtain; residual night wetness = faint ghost bar)
+      // Rain wetness overlay (animated falling raindrop bands for active rain + faint ghost bar for residual wetness)
       const rainPts = data.filter(p => p.rainPct !== null && p.rainPct !== undefined);
       const rainStates = computeRainPointStates(rainPts);
       const nowBoundaryX = xForTs(data[data.length - 1].ts);
+      const climateRainBands = [];
       if (visible.rain && rainPts.some(p => p.rainPct > 5)) {
+        let curBand = null;
         rainPts.forEach((p, i) => {
           const rp = p.rainPct;
-          if (rp <= 5) return;
+          if (rp <= 5) {
+            if (curBand) { climateRainBands.push(curBand); curBand = null; }
+            return;
+          }
           const st = rainStates.get(p) || "active";
           const x = xForTs(p.ts);
           const xLeft = i === 0 ? Math.max(padL, x - 6) : (xForTs(rainPts[i - 1].ts) + x) / 2;
           const xRight = i === rainPts.length - 1 ? nowBoundaryX : (x + xForTs(rainPts[i + 1].ts)) / 2;
           const x0 = Math.max(padL, xLeft);
-          const wCell = Math.max(1, Math.min(nowBoundaryX, xRight) - x0);
+          const x1 = Math.min(nowBoundaryX, xRight);
+          const wCell = Math.max(1, x1 - x0);
           const pct = Math.max(0, Math.min(100, Number(rp)));
-          const barH = Math.max(4, (pct / 100) * plotH * 0.85);
-          const yTop = padT + plotH - barH;
-
-          let fillCol = "rgba(103, 232, 249, 0.24)";
-          let capCol  = "rgba(103, 232, 249, 0.75)";
-          if (st === "residual") {
-            fillCol = "rgba(148, 163, 184, 0.14)";
-            capCol  = "rgba(103, 232, 249, 0.35)";
-          } else if (pct >= 75) {
-            fillCol = "rgba(249, 115, 22, 0.45)";
-            capCol  = "#f97316";
-          } else if (pct >= 50) {
-            fillCol = "rgba(129, 140, 248, 0.42)";
-            capCol  = "#818cf8";
-          } else if (pct >= 25) {
-            fillCol = "rgba(56, 189, 248, 0.38)";
-            capCol  = "#38bdf8";
-          }
 
           if (st === "active" && pct >= 25) {
-            ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
-            ctx.fillRect(x0, padT, wCell, plotH);
+            if (!curBand || x0 > curBand.px2 + 8) {
+              if (curBand) climateRainBands.push(curBand);
+              curBand = { px1: x0, px2: x1, intensity: pct / 100 };
+            } else {
+              curBand.px2 = x1;
+              curBand.intensity = Math.max(curBand.intensity, pct / 100);
+            }
+          } else {
+            if (curBand) { climateRainBands.push(curBand); curBand = null; }
+          }
+
+          // Subtle bottom wetness bar (faint for residual, tinted for active)
+          const barH = Math.max(4, (pct / 100) * plotH * 0.45);
+          const yTop = padT + plotH - barH;
+          let fillCol = "rgba(103, 232, 249, 0.14)";
+          let capCol  = "rgba(103, 232, 249, 0.45)";
+          if (st === "residual") {
+            fillCol = "rgba(148, 163, 184, 0.10)";
+            capCol  = "rgba(103, 232, 249, 0.28)";
+          } else if (pct >= 75) {
+            fillCol = "rgba(249, 115, 22, 0.28)";
+            capCol  = "#f97316";
+          } else if (pct >= 50) {
+            fillCol = "rgba(129, 140, 248, 0.24)";
+            capCol  = "#818cf8";
+          } else if (pct >= 25) {
+            fillCol = "rgba(56, 189, 248, 0.22)";
+            capCol  = "#38bdf8";
           }
           ctx.fillStyle = fillCol;
           ctx.fillRect(x0, yTop, wCell, barH);
           ctx.fillStyle = capCol;
-          ctx.fillRect(x0, yTop, wCell, 2);
+          ctx.fillRect(x0, yTop, wCell, 1.5);
         });
+        if (curBand) climateRainBands.push(curBand);
       }
+      drawAnimatedRainBands(ctx, climateRainBands, padT, plotH);
+      rainAnimState.climate = visible.rain && climateRainBands.length > 0;
+      ensureRainAnimLoop();
 
       // Dotted 3h Forecast lines + "Now" divider
       if (forecast.length) {
@@ -3126,13 +3218,13 @@
 
     // ---- 7-Day Forecast Model Accuracy Benchmark (Open-Meteo vs. ESP32 Actuals) ----
     const BENCHMARK_MODELS = [
-      { id: "ecmwf_ifs025",             name: "ECMWF IFS",  org: "EU (~9km)",        color: "#38bdf8" },
-      { id: "gfs_seamless",             name: "NOAA GFS",   org: "US Global",        color: "#f97316" },
-      { id: "icon_seamless",            name: "DWD ICON",   org: "German (~13km)",   color: "#2dd4bf" },
-      { id: "jma_seamless",             name: "JMA GSM",    org: "Japan (~20km)",    color: "#fbbf24" },
-      { id: "meteofrance_arpege_world", name: "FR ARPEGE",  org: "Météo-France",     color: "#a78bfa" },
-      { id: "gem_global",               name: "ECCC GEM",   org: "Canada Global",    color: "#f472b6" },
-      { id: "best_match",               name: "Best Match", org: "Open-Meteo Auto",  color: "#eab308" }
+      { id: "ecmwf_ifs025",             name: "ECMWF IFS",      org: "EU (~9km)",        color: "#38bdf8" },
+      { id: "gfs_seamless",             name: "NOAA GFS",       org: "US Global",        color: "#f97316" },
+      { id: "icon_seamless",            name: "DWD ICON",       org: "German (~13km)",   color: "#2dd4bf" },
+      { id: "jma_seamless",             name: "JMA GSM",        org: "Japan (~20km)",    color: "#fbbf24" },
+      { id: "meteofrance_arpege_world", name: "FR ARPEGE",      org: "Météo-France",     color: "#a78bfa" },
+      { id: "gem_global",               name: "ECCC GEM",       org: "Canada Global",    color: "#f472b6" },
+      { id: "best_match",               name: "Best Match",     org: "Open-Meteo Auto",  color: "#eab308" }
     ];
     let benchmarkHourlyData = null;
     let benchmarkLastFetch = 0;
@@ -3848,28 +3940,43 @@
         ctx.restore();
       }
 
-      // Rain overlay (seamless whole block across consecutive rainy hours + intensity fill & cap)
+      // Rain overlay (animated falling raindrop bands + intensity fill & cap)
+      const f24Bands = [];
+      let curF24 = null;
       pts.forEach((p, i) => {
-        if (!p.rain || p.rain < 0.05) return;
+        if (!p.rain || p.rain < 0.05) {
+          if (curF24) { f24Bands.push(curF24); curF24 = null; }
+          return;
+        }
         const x = xFor(p.ts);
         const xLeft = i === 0 ? padL : (xFor(pts[i - 1].ts) + x) / 2;
         const xRight = i === pts.length - 1 ? padL + plotW : (x + xFor(pts[i + 1].ts)) / 2;
         const x0 = Math.max(padL, xLeft);
-        const wCell = Math.max(1, Math.min(padL + plotW, xRight) - x0);
+        const x1 = Math.min(padL + plotW, xRight);
+        const wCell = Math.max(1, x1 - x0);
+        if (p.rain >= 0.2) {
+          const inten = Math.min(1, p.rain / 6);
+          if (!curF24 || x0 > curF24.px2 + 4) {
+            if (curF24) f24Bands.push(curF24);
+            curF24 = { px1: x0, px2: x1, intensity: inten };
+          } else {
+            curF24.px2 = x1;
+            curF24.intensity = Math.max(curF24.intensity, inten);
+          }
+        } else if (curF24) {
+          f24Bands.push(curF24); curF24 = null;
+        }
+
         const yTop = yRain(p.rain);
         const barH = Math.max(4, padT + plotH - yTop);
-        let fillCol = "rgba(56, 189, 248, 0.42)";
+        let fillCol = "rgba(56, 189, 248, 0.34)";
         let capCol  = "#38bdf8";
         if (p.rain >= 5) {
-          fillCol = "rgba(249, 115, 22, 0.50)";
+          fillCol = "rgba(249, 115, 22, 0.42)";
           capCol  = "#f97316";
         } else if (p.rain >= 2) {
-          fillCol = "rgba(129, 140, 248, 0.46)";
+          fillCol = "rgba(129, 140, 248, 0.38)";
           capCol  = "#818cf8";
-        }
-        if (p.rain >= 0.2) {
-          ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
-          ctx.fillRect(x0, padT, wCell, plotH);
         }
         ctx.fillStyle = fillCol;
         ctx.fillRect(x0, yTop, wCell, barH);
@@ -3883,6 +3990,10 @@
           ctx.textAlign = "left";
         }
       });
+      if (curF24) f24Bands.push(curF24);
+      drawAnimatedRainBands(ctx, f24Bands, padT, plotH);
+      rainAnimState.f24 = f24Bands.length > 0;
+      ensureRainAnimLoop();
 
       // Humidity line
       ctx.save();
@@ -4110,58 +4221,91 @@
       });
       ctx.setLineDash([]);
 
-      // 1. TOP CHART: Station Rain Wetness seamless block
+      // 1. TOP CHART: Station Rain Wetness (animated active bands + bottom wetness bars)
+      const rvTopBands = [];
+      let curRvTop = null;
       pts.forEach((p, i) => {
-        if (p.aR === null || p.aR === undefined || p.aR <= 5) return;
+        if (p.aR === null || p.aR === undefined || p.aR <= 5) {
+          if (curRvTop) { rvTopBands.push(curRvTop); curRvTop = null; }
+          return;
+        }
         const x = xFor(p.ts);
         const xLeft = i === 0 ? padL : (xFor(pts[i - 1].ts) + x) / 2;
         const xRight = i === pts.length - 1 ? padL + plotW : (x + xFor(pts[i + 1].ts)) / 2;
         const x0 = Math.max(padL, xLeft);
-        const wCell = Math.max(2, Math.min(padL + plotW, xRight) - x0);
+        const x1 = Math.min(padL + plotW, xRight);
+        const wCell = Math.max(2, x1 - x0);
         const pct = Math.max(0, Math.min(100, Number(p.aR)));
-        const barH = Math.max(4, (pct / 100) * subH);
+        if (p.aActive && pct >= 25) {
+          if (!curRvTop || x0 > curRvTop.px2 + 4) {
+            if (curRvTop) rvTopBands.push(curRvTop);
+            curRvTop = { px1: x0, px2: x1, intensity: pct / 100 };
+          } else {
+            curRvTop.px2 = x1;
+            curRvTop.intensity = Math.max(curRvTop.intensity, pct / 100);
+          }
+        } else if (curRvTop) {
+          rvTopBands.push(curRvTop); curRvTop = null;
+        }
+        const barH = Math.max(4, (pct / 100) * subH * 0.55);
         const yTop = topY0 + subH - barH;
-        let fillCol = "rgba(103, 232, 249, 0.35)";
+        let fillCol = "rgba(103, 232, 249, 0.25)";
         let capCol  = "#67e8f9";
         if (p.aR >= 25 && !p.aActive) {
-          fillCol = "rgba(148, 163, 184, 0.14)";
-          capCol  = "rgba(103, 232, 249, 0.35)";
-        } else if (pct >= 75) { fillCol = "rgba(249, 115, 22, 0.55)"; capCol = "#f97316"; }
-        else if (pct >= 50) { fillCol = "rgba(129, 140, 248, 0.50)"; capCol = "#818cf8"; }
-        else if (pct >= 25) { fillCol = "rgba(56, 189, 248, 0.48)"; capCol = "#38bdf8"; }
-        if (p.aActive && pct >= 25) {
-          ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
-          ctx.fillRect(x0, topY0, wCell, subH);
-        }
+          fillCol = "rgba(148, 163, 184, 0.12)";
+          capCol  = "rgba(103, 232, 249, 0.30)";
+        } else if (pct >= 75) { fillCol = "rgba(249, 115, 22, 0.40)"; capCol = "#f97316"; }
+        else if (pct >= 50) { fillCol = "rgba(129, 140, 248, 0.35)"; capCol = "#818cf8"; }
+        else if (pct >= 25) { fillCol = "rgba(56, 189, 248, 0.34)"; capCol = "#38bdf8"; }
         ctx.fillStyle = fillCol;
         ctx.fillRect(x0, yTop, wCell, barH);
         ctx.fillStyle = capCol;
-        ctx.fillRect(x0, yTop, wCell, 2);
+        ctx.fillRect(x0, yTop, wCell, 1.5);
       });
+      if (curRvTop) rvTopBands.push(curRvTop);
+      drawAnimatedRainBands(ctx, rvTopBands, topY0, subH);
 
-      // 2. BOTTOM CHART: Best Model Forecast Rain (mm/h) seamless block
+      // 2. BOTTOM CHART: Best Model Forecast Rain (mm/h) animated bands + bars
+      const rvBotBands = [];
+      let curRvBot = null;
       pts.forEach((p, i) => {
-        if (p.fP === null || p.fP === undefined || p.fP < 0.05) return;
+        if (p.fP === null || p.fP === undefined || p.fP < 0.05) {
+          if (curRvBot) { rvBotBands.push(curRvBot); curRvBot = null; }
+          return;
+        }
         const x = xFor(p.ts);
         const xLeft = i === 0 ? padL : (xFor(pts[i - 1].ts) + x) / 2;
         const xRight = i === pts.length - 1 ? padL + plotW : (x + xFor(pts[i + 1].ts)) / 2;
         const x0 = Math.max(padL, xLeft);
-        const wCell = Math.max(2, Math.min(padL + plotW, xRight) - x0);
+        const x1 = Math.min(padL + plotW, xRight);
+        const wCell = Math.max(2, x1 - x0);
+        if (p.fP >= 0.2) {
+          const inten = Math.min(1, p.fP / 6);
+          if (!curRvBot || x0 > curRvBot.px2 + 4) {
+            if (curRvBot) rvBotBands.push(curRvBot);
+            curRvBot = { px1: x0, px2: x1, intensity: inten };
+          } else {
+            curRvBot.px2 = x1;
+            curRvBot.intensity = Math.max(curRvBot.intensity, inten);
+          }
+        } else if (curRvBot) {
+          rvBotBands.push(curRvBot); curRvBot = null;
+        }
         const yTop = yMm(p.fP);
         const barH = Math.max(3, botY0 + subH - yTop);
-        let fillCol = "rgba(56, 189, 248, 0.45)";
+        let fillCol = "rgba(56, 189, 248, 0.34)";
         let capCol  = "#38bdf8";
-        if (p.fP >= 5) { fillCol = "rgba(249, 115, 22, 0.55)"; capCol = "#f97316"; }
-        else if (p.fP >= 2) { fillCol = "rgba(129, 140, 248, 0.50)"; capCol = "#818cf8"; }
-        if (p.fP >= 0.2) {
-          ctx.fillStyle = "rgba(248, 250, 252, 0.08)";
-          ctx.fillRect(x0, botY0, wCell, subH);
-        }
+        if (p.fP >= 5) { fillCol = "rgba(249, 115, 22, 0.42)"; capCol = "#f97316"; }
+        else if (p.fP >= 2) { fillCol = "rgba(129, 140, 248, 0.38)"; capCol = "#818cf8"; }
         ctx.fillStyle = fillCol;
         ctx.fillRect(x0, yTop, wCell, barH);
         ctx.fillStyle = capCol;
-        ctx.fillRect(x0, yTop, wCell, 2);
+        ctx.fillRect(x0, yTop, wCell, 1.5);
       });
+      if (curRvBot) rvBotBands.push(curRvBot);
+      drawAnimatedRainBands(ctx, rvBotBands, botY0, subH);
+      rainAnimState.verify = (rvTopBands.length > 0 || rvBotBands.length > 0);
+      ensureRainAnimLoop();
 
       // X-axis date/time labels (spaced by pixel distance so they never collide)
       ctx.fillStyle = "#9ec0ae";

@@ -288,12 +288,17 @@
       .weather-condition-desc { font-size: 0.78rem; }
     }
 
-    /* Hero Metrics */
-    .hero-row {
+    /* Hero Metrics: 4 columns (1 row) on desktop, 2x2 on narrow/mobile screens */
+    .sensor-grid-4 {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 800px) {
+      .sensor-grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
     .metric-box {
       background: var(--well);
@@ -322,21 +327,16 @@
       align-items: center;
       gap: 6px;
     }
-    .metric-val { font-size: clamp(1.7rem, 6.5vw, 3.1rem); font-weight: 800; margin-top: 4px; line-height: 1.05; }
-    .metric-sub { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
-
-    .sub-metrics {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
+    .sensor-grid-4 .metric-val { font-size: clamp(1.35rem, 2.3vw, 2.25rem) !important; font-weight: 800; margin-top: 4px; line-height: 1.08; }
+    @media (max-width: 800px) {
+      .sensor-grid-4 .metric-val { font-size: clamp(1.35rem, 5vw, 2.1rem) !important; }
     }
-    .sub-metrics .metric-val { font-size: clamp(1.3rem, 5vw, 2.1rem) !important; }
+    .metric-sub { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
     @media (max-width: 600px) {
       .topbar { padding: 10px 14px; }
       .container { padding: 12px 10px 24px; }
       .card { padding: 12px; }
-      .hero-row, .sub-metrics { gap: 8px; }
+      .sensor-grid-4 { gap: 8px; }
       .metric-box { padding: 10px 11px; }
     }
 
@@ -1030,10 +1030,10 @@
           </div>
         </div>
 
-        <div class="hero-row">
+        <div class="sensor-grid-4">
           <div class="metric-box">
             <span class="metric-watermark">
-              <svg width="86" height="86" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+              <svg width="74" height="74" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
             </span>
             <div class="metric-label">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
@@ -1044,7 +1044,7 @@
           </div>
           <div class="metric-box">
             <span class="metric-watermark">
-              <svg width="86" height="86" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+              <svg width="74" height="74" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
             </span>
             <div class="metric-label">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
@@ -1053,9 +1053,6 @@
             <div class="metric-val" id="humVal" style="color:#34d399;">--</div>
             <div class="metric-sub">DHT22 · GPIO 4</div>
           </div>
-        </div>
-
-        <div class="sub-metrics">
           <div class="metric-box">
             <span class="metric-watermark">
               <svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -1064,7 +1061,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
               Light
             </div>
-            <div class="metric-val" id="luxVal" style="font-size:2.1rem; color:#eab308;">--</div>
+            <div class="metric-val" id="luxVal" style="color:#eab308;">--</div>
             <div class="metric-sub">BH1750 (I2C)</div>
           </div>
           <div class="metric-box">
@@ -1075,7 +1072,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M16 14v6M8 14v6M12 16v6"/></svg>
               Rainfall
             </div>
-            <div class="metric-val" id="rainVal" style="font-size:2.1rem; color:#38bdf8;">--</div>
+            <div class="metric-val" id="rainVal" style="color:#38bdf8;">--</div>
             <div class="metric-sub" id="rainSub">MH-RD · GPIO 34</div>
           </div>
         </div>
@@ -1302,6 +1299,9 @@
           <span class="bat-status-pill" id="espPowerState">--</span>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button class="esp-summary-btn" id="solarRecoveryBtn" style="padding:6px 12px; font-size:0.78rem;" title="Toggle 30m Ultra Deep Sleep + LCD OFF to recharge battery faster">
+            <span>🔋 Solar Recovery: <strong id="solarRecoveryState">OFF</strong></span>
+          </button>
           <button class="esp-summary-btn" id="quickLcdBtn" style="padding:6px 12px; font-size:0.78rem;" title="Click to toggle LCD Backlight ON/OFF">
             <span>💡 LCD: <strong id="lcdSummary">ON</strong></span>
           </button>
@@ -1367,10 +1367,14 @@
         <div>
           <div style="font-size:0.74rem; font-weight:700; color:#4ade80; letter-spacing:0.05em;" id="footerLatestTitle">LATEST UPDATE (V1.2.7 · FIRMWARE V1.1)</div>
           <div style="font-size:0.8rem; color:#cbd5e1; margin-top:5px;">
-            <span class="ver-pill" id="footerLatestVer" style="margin-right:6px;">v1.2.56</span>
-            Removed ECMWF AIFS &amp; NOAA GraphCast because Open-Meteo's endpoint currently returns null values for both models.
+            <span class="ver-pill" id="footerLatestVer" style="margin-right:6px;">v1.2.60</span>
+            Added clock-aligned reading &amp; capture schedule (ESP32 FW v1.2 + dashboard countdown aligned to :00/:05/:10/:30 clock boundaries).
           </div>
           <div id="historyBox" style="display:none; font-size:0.76rem; color:var(--muted); margin-top:6px;">
+            • v1.2.60 (29 Nov 2026): Clock-aligned ESP32 capture (FW v1.2) &amp; dashboard countdown to :00/:05/:10/:30 boundaries.<br/>
+            • v1.2.59 (29 Nov 2026): Added 1-tap Solar Recovery ON/OFF toggle (30m Ultra Deep Sleep + LCD OFF, restores previous mode when turned off).<br/>
+            • v1.2.58 (29 Nov 2026): Fixed stale Rain Stopped / Shower Passing status when morning sun dries overnight moisture.<br/>
+            • v1.2.57 (29 Nov 2026): Arranged 4 live sensor cards in 1 row on desktop and 2×2 on mobile.<br/>
             • v1.2.56 (29 Nov 2026): Removed ECMWF AIFS &amp; NOAA GraphCast (Open-Meteo currently returns all null values for them).<br/>
             • v1.2.55 (29 Nov 2026): Added AI weather models ECMWF AIFS &amp; NOAA GraphCast to Benchmark &amp; 24-Hour Forecast.<br/>
             • v1.2.54 (29 Nov 2026): Added CocoScale-style animated falling raindrop streaks to all Rain overlays.<br/>
@@ -1577,7 +1581,8 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.56";
+    const APP_VERSION = "1.2.61";
+    let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
     const visible = { temp: true, hum: true, lux: true, rain: true };
@@ -1626,7 +1631,12 @@
         return m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
       };
 
-      if (elapsedMs <= intervalMs) {
+      if (effSec >= 60 && parseFloat(currentFwVersion || "1.1") >= 1.2) {
+        const localSec = Math.floor(Date.now() / 1000) + 8 * 3600;
+        const remSec = Math.max(1, effSec - (localSec % effSec));
+        el.textContent = `⏳ Next: ${fmtMinSec(remSec)}`;
+        el.style.color = "#86efac";
+      } else if (elapsedMs <= intervalMs) {
         const remSec = Math.max(1, Math.ceil((intervalMs - elapsedMs) / 1000));
         el.textContent = `⏳ Next: ${fmtMinSec(remSec)}`;
         el.style.color = "#86efac";
@@ -2700,21 +2710,25 @@
         desc = `Active moderate rainfall across the farm (wetness ${rPct}%, ${tTxt}, ${hTxt}).`;
         glow = "rgba(96, 165, 250, 0.30)";
         skyTag = "Rainy";
-      } else if ((rPct >= 25 && (isEasing || justStarted)) || (isDrying && rPct > 20)) {
+      } else if (rPct >= 25 && (isEasing || justStarted)) {
         icon = `accu_shower_${suf}.png`;
-        title = isDrying ? "Shower Passing" : (justStarted ? "Passing Shower" : "Shower Easing");
+        title = justStarted ? "Passing Shower" : "Shower Easing";
         desc = `Intermittent shower activity (${rainLabel.toLowerCase()}, ${rPct}% wetness) at ${tTxt}.`;
         glow = "rgba(56, 189, 248, 0.28)";
         skyTag = "Showers";
-      } else if (rPct >= 25 || isStarting || isDrying) {
+      } else if (isDrying && !rainMeta.isOldDrying) {
+        icon = phase.isNight ? "accu_overcast_night.png" : "accu_partly_cloudy_day.png";
+        title = "Rain Stopped · Drying";
+        desc = `Rain has stopped and sensor surface is drying (${rPct}% wetness, ${tTxt}, ${hTxt}).`;
+        glow = "rgba(103, 232, 249, 0.24)";
+        skyTag = "Post-Rain";
+      } else if (!rainMeta.isOldDrying && (rPct >= 25 || isStarting)) {
         icon = `accu_drizzle_${suf}.png`;
-        title = isDrying ? "Rain Stopped · Drying" : (isStarting ? "Light Rain Starting" : "Light Drizzle");
-        desc = isDrying
-          ? `Rain has stopped and sensor surface is drying (${rPct}% wetness, ${hTxt}).`
-          : `Light drizzle detected (${rPct}% wetness, ${tTxt}, ${hTxt}).`;
+        title = isStarting ? "Light Rain Starting" : "Light Drizzle";
+        desc = `Light drizzle detected (${rPct}% wetness, ${tTxt}, ${hTxt}).`;
         glow = "rgba(103, 232, 249, 0.26)";
-        skyTag = isDrying ? "Post-Rain" : "Drizzle";
-      } else if (rPct > 5 || (!phase.isNight && hour < 8.5 && hum !== null && hum >= 90 && lux !== null && lux < 3000)) {
+        skyTag = "Drizzle";
+      } else if ((!rainMeta.isOldDrying && rPct > 5) || (!phase.isNight && hour < 8.5 && hum !== null && hum >= 90 && lux !== null && lux < 3000)) {
         icon = `accu_fog_${suf}.png`;
         title = phase.isNight ? "Humid Night Mist" : "Morning Mist & Dew";
         desc = `High coastal humidity (${hTxt}) with surface mist or dew (${rPct}% wetness) at ${tTxt}.`;
@@ -2815,7 +2829,7 @@
           document.getElementById("humVal").textContent = humStr;
           document.getElementById("luxVal").textContent = luxStr;
 
-          let rainMeta = { rPct: 0, rainLabel: "No Rain", isDrying: false, isEasing: false, justStarted: false, isStarting: false, isResidualWet: false };
+          let rainMeta = { rPct: 0, rainLabel: "No Rain", isDrying: false, isOldDrying: false, isEasing: false, justStarted: false, isStarting: false, isResidualWet: false };
           if (weather.rain_raw !== undefined) {
             const rPct = Math.max(0, Math.min(100, Number(weather.rain_pct ?? 0)));
             const recentRain = history.slice(-6).map(p => p.rainPct).filter(x => x !== null && x !== undefined);
@@ -2826,13 +2840,25 @@
             const justStarted = rPct >= 25 && prevRain <= 10;
             const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
 
+            const rainHist = history.filter(p => p.rainPct !== null && p.rainPct !== undefined);
+            const rainHistStates = computeRainPointStates(rainHist);
+            let lastActiveTs = 0;
+            for (let i = rainHist.length - 1; i >= 0; i--) {
+              if (rainHistStates.get(rainHist[i]) === "active") {
+                lastActiveTs = Number(rainHist[i].ts);
+                break;
+              }
+            }
+            const minsSinceActiveRain = lastActiveTs ? (Date.now() - lastActiveTs) / 60000 : 999;
+            const isOldDrying = (isDrying || (rPct > 5 && rPct <= 45)) && !justStarted && !isStarting && (rPct - prevRain) < 4 && minsSinceActiveRain > 45;
+
             // Night / High-Humidity Plateau Detection: MH-RD stays wet with zero/low evaporation after rain stops
             const hrNow = new Date().getHours();
             const isNightOrHumid = (hrNow >= 19 || hrNow < 6) || (weather.dht_valid && Number(weather.humidity) >= 82);
             const wetWindow = history.filter(p => p.rainPct !== null && p.rainPct !== undefined && Number(p.ts) >= Date.now() - 60 * 60000);
             const hasSustainedPlateau = wetWindow.length >= 2 && (Date.now() - Number(wetWindow[0].ts)) >= 20 * 60000;
             const noFreshSpike = (rPct - prevRain) < 4 && rPct <= peakRain + 1;
-            const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && rPct >= 15 && rPct < 75;
+            const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15 && rPct < 75;
 
             let rainLabel = "No Rain";
             let rainColor = "#38bdf8";
@@ -2846,6 +2872,10 @@
               rainLabel = isEasing ? "Easing Up" : "Heavy Rain";
               rainColor = "#f97316";
               tagText = isEasing ? "EASING" : "HEAVY RAIN";
+            } else if (isOldDrying) {
+              rainLabel = "No Rain";
+              rainColor = "#38bdf8";
+              tagText = "DRYING";
             } else if (isResidualWet) {
               rainLabel = "Residual Wet";
               rainColor = "#67e8f9";
@@ -2872,13 +2902,13 @@
               tagText = "DAMP";
             }
 
-            rainMeta = { rPct, rainLabel, isDrying, isEasing, justStarted, isStarting, isResidualWet };
+            rainMeta = { rPct, rainLabel, isDrying, isOldDrying, isEasing, justStarted, isStarting, isResidualWet };
             const rainValEl = document.getElementById("rainVal");
             rainValEl.textContent = rainLabel;
             rainValEl.style.color = rainColor;
             document.getElementById("rainTag").textContent = tagText;
             document.getElementById("rainSub").textContent =
-              `MH-RD · GPIO 34 · ${isResidualWet ? "Slow dry " : isDrying ? "Drying " : isEasing ? "Slowing " : ""}${rPct}%`;
+              `MH-RD · GPIO 34 · ${isResidualWet ? "Slow dry " : (isDrying || isOldDrying) ? "Drying " : isEasing ? "Slowing " : ""}${rPct}%`;
           } else {
             document.getElementById("rainVal").textContent = "--";
             document.getElementById("rainTag").textContent = "LIVE";
@@ -2895,9 +2925,13 @@
             document.getElementById("batSub").textContent = "Battery not connected";
           }
 
-          const pointKey = weather.updated_at || Date.now();
+          const pointKey = Number(weather.updated_at || Date.now());
           const ts = weather.updated_at ? new Date(weather.updated_at).toLocaleTimeString() : "just now";
-          if (history.length === 0 || history[history.length - 1].ts !== pointKey) {
+          const hasExactOrSheetPoint = history.some(p =>
+            Number(p.ts) === pointKey ||
+            (p.fromSheet && Math.abs(Number(p.ts) - pointKey) <= 30000)
+          );
+          if (!hasExactOrSheetPoint) {
             history.push({
               ts: pointKey,
               label: ts,
@@ -2907,6 +2941,7 @@
               batV: weather.battery_v !== undefined ? Number(weather.battery_v) : null,
               rainPct: weather.rain_pct !== undefined ? Number(weather.rain_pct) : null
             });
+            history.sort((a, b) => Number(a.ts) - Number(b.ts));
             if (history.length > 2000) history = history.slice(-2000);
             try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (_) {}
           }
@@ -2998,6 +3033,7 @@
           document.getElementById("modalMetaText").textContent =
             `Last ESP32 check-in: ${ts} · Wi-Fi ${rssi ?? "--"} dBm · Firmware v${weather.fw_version || "1.1"}`;
           const fwVer = weather.fw_version || "1.1";
+          currentFwVersion = fwVer;
           document.getElementById("headerVerPill").textContent = `v${APP_VERSION}`;
           document.getElementById("footerLatestVer").textContent = `v${APP_VERSION}`;
           document.getElementById("footerFwPill").textContent = `App v${APP_VERSION} · ESP32 FW v${fwVer}`;
@@ -3102,6 +3138,7 @@
           if (cfg.power_mode) setPowerMode(cfg.power_mode);
           else if (typeof cfg.deep_sleep_enabled === "boolean") setPowerMode(cfg.deep_sleep_enabled ? "deep_sleep" : "awake");
           if (cfg.appPrefs) applyAppPrefs(cfg.appPrefs);
+          updateSolarRecoveryUI();
           configLoaded = true;
         }
       } catch (_) {}
@@ -3142,6 +3179,7 @@
         document.getElementById("intervalBadge").textContent = `Every ${readSec}s`;
         updateCountdown();
         updateBatteryEstimate();
+        updateSolarRecoveryUI();
         msg.textContent = "Saved! ESP32 will apply on its next cycle.";
       } catch (err) {
         msg.textContent = "Save failed: " + err.message;
@@ -3155,6 +3193,7 @@
     document.getElementById("quickLcdBtn").addEventListener("click", async () => {
       const nextMode = selectedLcdMode === "on" ? "text_only" : "on";
       setLcdMode(nextMode);
+      updateSolarRecoveryUI();
       try {
         await fetch(`${RTDB_BASE}/weather_config/weather-01.json`, {
           method: "PATCH",
@@ -3163,6 +3202,63 @@
         });
       } catch (_) {}
     });
+    const RECOVERY_PREV_KEY = "kh_climatesense_recovery_prev_v1";
+    function isSolarRecoveryActive() {
+      return Number(currentReadIntervalSec) >= 1800 && selectedPowerMode === "deep_sleep" && selectedLcdMode === "off";
+    }
+    function updateSolarRecoveryUI() {
+      const btn = document.getElementById("solarRecoveryBtn");
+      const st = document.getElementById("solarRecoveryState");
+      if (!btn || !st) return;
+      const on = isSolarRecoveryActive();
+      st.textContent = on ? "ON (30m)" : "OFF";
+      btn.style.borderColor = on ? "#eab308" : "";
+      btn.style.background = on ? "rgba(234, 179, 8, 0.16)" : "";
+      btn.style.color = on ? "#fde047" : "";
+    }
+    document.getElementById("solarRecoveryBtn").addEventListener("click", async () => {
+      const on = isSolarRecoveryActive();
+      let nextInterval = 1800;
+      let nextPower = "deep_sleep";
+      let nextLcd = "off";
+
+      if (!on) {
+        try {
+          localStorage.setItem(RECOVERY_PREV_KEY, JSON.stringify({
+            read_interval_sec: Number(currentReadIntervalSec) < 1800 ? Number(currentReadIntervalSec) : 300,
+            power_mode: selectedPowerMode || "deep_sleep",
+            lcd_mode: selectedLcdMode !== "off" ? selectedLcdMode : "text_only"
+          }));
+        } catch (_) {}
+      } else {
+        let prev = null;
+        try { prev = JSON.parse(localStorage.getItem(RECOVERY_PREV_KEY) || "null"); } catch (_) {}
+        nextInterval = (prev && prev.read_interval_sec) ? Number(prev.read_interval_sec) : 300;
+        nextPower = (prev && prev.power_mode) ? prev.power_mode : "deep_sleep";
+        nextLcd = (prev && prev.lcd_mode) ? prev.lcd_mode : "text_only";
+      }
+
+      currentReadIntervalSec = nextInterval;
+      setGapSec(nextInterval);
+      setPowerMode(nextPower);
+      setLcdMode(nextLcd);
+      updateCountdown();
+      updateBatteryEstimate();
+      updateSolarRecoveryUI();
+
+      try {
+        await fetch(`${RTDB_BASE}/weather_config/weather-01.json`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            read_interval_sec: nextInterval,
+            power_mode: nextPower,
+            lcd_mode: nextLcd
+          })
+        });
+      } catch (_) {}
+    });
+
     document.getElementById("openControlBtn").addEventListener("click", openModal);
     document.getElementById("esp32Btn").addEventListener("click", openModal);
     document.getElementById("closeModalBtn").addEventListener("click", closeModal);
@@ -3184,7 +3280,7 @@
     const SHEET_EXEC_URL = "https://script.google.com/macros/s/AKfycbzjwD6LuNSgaC4mDKymHxUg6Ieb14AVkFbJnIxixVzbIAhshHhNFBUpVMl_5tyZ5Sgo/exec";
     async function loadSheetHistory() {
       try {
-        const res = await fetch(SHEET_EXEC_URL);
+        const res = await fetch(`${SHEET_EXEC_URL}?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) return;
         const json = await res.json();
         if (!json.ok || !Array.isArray(json.items) || json.items.length === 0) return;
@@ -3194,8 +3290,10 @@
           if (p.rainPct !== null && p.rainPct !== undefined) localRainByTs.set(Number(p.ts), p.rainPct);
         });
         const byTs = new Map();
+        const sheetTimestamps = [];
         json.items.forEach(it => {
           const tsNum = Number(it.ts);
+          sheetTimestamps.push(tsNum);
           byTs.set(tsNum, {
             ts: tsNum,
             label: new Date(tsNum).toLocaleTimeString(),
@@ -3203,11 +3301,15 @@
             hum: it.hum,
             lux: it.lux,
             rainPct: it.rainPct !== undefined ? it.rainPct : (localRainByTs.get(tsNum) ?? null),
-            batV: it.batV
+            batV: it.batV,
+            fromSheet: true
           });
         });
+        // Keep cached/Firebase points only if they don't collide (±30s) with a Google Sheet row
         history.forEach(p => {
-          if (!byTs.has(Number(p.ts))) byTs.set(Number(p.ts), p);
+          const pTs = Number(p.ts);
+          const nearSheet = sheetTimestamps.some(sTs => Math.abs(sTs - pTs) <= 30000);
+          if (!nearSheet && !byTs.has(pTs)) byTs.set(pTs, p);
         });
         history = [...byTs.values()].sort((a, b) => Number(a.ts) - Number(b.ts)).slice(-2000);
         try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (_) {}

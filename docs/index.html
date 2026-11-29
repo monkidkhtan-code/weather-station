@@ -1088,7 +1088,7 @@
               <button class="series-btn active" data-series="hum"><span style="color:#34d399;">●</span> Humidity (%)</button>
               <button class="series-btn active" data-series="lux"><span style="color:#eab308;">●</span> Light (Lux)</button>
               <button class="series-btn active" data-series="rain"><span style="color:#38bdf8;">▮</span> Rain (%)</button>
-              <button class="series-btn active" id="forecastToggleBtn" title="Toggle 3-hour learned forecast">⋯ +3h Forecast</button>
+              <button class="series-btn active" id="forecastToggleBtn" title="Toggle 5-hour forecast &amp; rain prediction">⋯ +5h Forecast</button>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
               <div class="series-pills" id="rangePills">
@@ -1584,7 +1584,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.69";
+    const APP_VERSION = "1.2.71";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -1982,7 +1982,21 @@
       const baseHistL = lookupTimeOfDay(lastTs, "lux");
 
       const forecast = [];
-      const steps = 12; // 12 x 15 min = 3 hours
+      const steps = 20; // 20 x 15 min = 5 hours
+      const liveRadar = getFreshLiveRadar(lastTs);
+      const echoToPct = (e, near = false) => e === "heavy" ? (near ? 70 : 85) : e === "moderate" ? (near ? 50 : 60) : e === "light" ? (near ? 28 : 35) : 0;
+      const lookupModelPrecip = (tsMs) => {
+        if (!benchmarkHourlyData || !Array.isArray(benchmarkHourlyData.time)) return null;
+        const pArr = benchmarkHourlyData[`precipitation_${selectedForecastModel}`] || [];
+        let bestIdx = -1, bestDiff = 45 * 60000;
+        for (let i = 0; i < benchmarkHourlyData.time.length; i++) {
+          const tMs = new Date(benchmarkHourlyData.time[i]).getTime();
+          const diff = Math.abs(tMs - tsMs);
+          if (diff <= bestDiff) { bestDiff = diff; bestIdx = i; }
+        }
+        return bestIdx >= 0 && pArr[bestIdx] !== null && pArr[bestIdx] !== undefined ? Number(pArr[bestIdx]) : null;
+      };
+      const mmToRainPct = (mm) => mm === null ? 0 : mm >= 7.5 ? 90 : mm >= 2.5 ? 65 : mm >= 0.4 ? 40 : mm >= 0.1 ? 25 : 0;
       for (let s = 1; s <= steps; s++) {
         const fTs = lastTs + s * 15 * 60000;
         const hrsAhead = s * 0.25;
@@ -2030,7 +2044,32 @@
           predL = Math.round(predL);
         }
 
-        forecast.push({ ts: fTs, temp: predT, hum: predH, lux: predL, isForecast: true });
+        // Hybrid Rain Prediction: 0-30m Doppler Radar Nowcast + 30m-5h Weather Model
+        const modelObj = BENCHMARK_MODELS.find(m => m.id === selectedForecastModel);
+        const modelLabel = modelObj ? modelObj.name : "Open-Meteo";
+        let predRainPct = 0;
+        let predRainMm = 0;
+        let predRainSrc = modelLabel;
+        const modelMm = lookupModelPrecip(fTs);
+        if (modelMm !== null) predRainMm = modelMm;
+        if (s <= 2 && liveRadar) {
+          predRainSrc = "RainViewer Radar";
+          if (s === 1) {
+            predRainPct = liveRadar.overheadEcho !== "none"
+              ? echoToPct(liveRadar.overheadEcho, false)
+              : echoToPct(liveRadar.nearbyEcho, true);
+          } else {
+            predRainPct = echoToPct(liveRadar.nowcastEcho || "none", false);
+          }
+          if (predRainPct === 0 && modelMm !== null && modelMm >= 0.2) {
+            predRainPct = mmToRainPct(modelMm);
+            predRainSrc = `Radar + ${modelLabel}`;
+          }
+        } else {
+          predRainPct = mmToRainPct(modelMm);
+        }
+
+        forecast.push({ ts: fTs, temp: predT, hum: predH, lux: predL, predRainPct, predRainMm, predRainSrc, isForecast: true });
       }
       return forecast;
     }
@@ -2341,10 +2380,51 @@
         if (curBand) climateRainBands.push(curBand);
       }
       drawAnimatedRainBands(ctx, climateRainBands, padT, plotH);
-      rainAnimState.climate = visible.rain && climateRainBands.length > 0;
+      // Forecast rain prediction overlay (0-30m Radar Nowcast + 30m-5h Weather Model)
+      const forecastRainBands = [];
+      if (visible.rain && forecast.length) {
+        let fBand = null;
+        forecast.forEach((pt, idx) => {
+          const pct = pt.predRainPct || 0;
+          const x0 = idx === 0 ? xForTs(data[data.length - 1].ts) : xForTs(forecast[idx - 1].ts);
+          const x1 = xForTs(pt.ts);
+          const wCell = Math.max(2, x1 - x0);
+          if (pct >= 25) {
+            if (!fBand) {
+              fBand = { px1: x0, px2: x1, intensity: pct / 100 };
+            } else {
+              fBand.px2 = x1;
+              fBand.intensity = Math.max(fBand.intensity, pct / 100);
+            }
+            const barH = Math.max(4, (pct / 100) * plotH * 0.45);
+            const yTop = padT + plotH - barH;
+            ctx.save();
+            ctx.fillStyle = pct >= 75 ? "rgba(249, 115, 22, 0.16)" : pct >= 50 ? "rgba(129, 140, 248, 0.15)" : "rgba(56, 189, 248, 0.14)";
+            ctx.fillRect(x0, yTop, wCell, barH);
+            ctx.strokeStyle = pct >= 75 ? "#f97316" : pct >= 50 ? "#818cf8" : "#38bdf8";
+            ctx.setLineDash([3, 3]);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(x0, yTop);
+            ctx.lineTo(x1, yTop);
+            ctx.stroke();
+            ctx.restore();
+          } else {
+            if (fBand) { forecastRainBands.push(fBand); fBand = null; }
+          }
+        });
+        if (fBand) forecastRainBands.push(fBand);
+        if (forecastRainBands.length) {
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          drawAnimatedRainBands(ctx, forecastRainBands, padT, plotH);
+          ctx.restore();
+        }
+      }
+      rainAnimState.climate = visible.rain && (climateRainBands.length > 0 || forecastRainBands.length > 0);
       ensureRainAnimLoop();
 
-      // Dotted 3h Forecast lines + "Now" divider
+      // Dotted 5h Forecast lines + "Now" divider
       if (forecast.length) {
         const nowX = xForTs(data[data.length - 1].ts);
         ctx.save();
@@ -2357,7 +2437,11 @@
         ctx.stroke();
         ctx.fillStyle = "#86efac";
         ctx.font = "bold 10px Inter, system-ui, sans-serif";
-        ctx.fillText("Now → +3h", Math.min(padL + plotW - 60, nowX - 10), padT - 6);
+        const modelObj = BENCHMARK_MODELS.find(m => m.id === selectedForecastModel);
+        const modelLabel = modelObj ? modelObj.name : "Open-Meteo";
+        const divTxt = `Now → +5h (Station + Radar + ${modelLabel})`;
+        const divW = ctx.measureText(divTxt).width;
+        ctx.fillText(divTxt, Math.min(padL + plotW - divW - 4, Math.max(padL, nowX - 10)), padT - 6);
         ctx.restore();
 
         const fPts = [data[data.length - 1], ...forecast];
@@ -2682,7 +2766,7 @@
       tooltip.style.display = "block";
       tooltip.style.left = `${Math.min(rect.width - 185, Math.max(8, e.clientX - rect.left + 12))}px`;
       tooltip.style.top = `${Math.max(8, e.clientY - rect.top - 60)}px`;
-      const tag = pt.isForecast ? ` <span style="color:#86efac; font-weight:700;">(Forecast)</span>` : "";
+      const tag = pt.isForecast ? ` <span style="color:#86efac; font-weight:700;">(Forecast · Station + ${pt.predRainSrc || "Model"})</span>` : "";
       const rainStates = computeRainPointStates(data.filter(p => p.rainPct !== null && p.rainPct !== undefined));
       const rState = rainStates.get(pt);
       const rainDesc = rState === "residual"
@@ -2693,7 +2777,9 @@
         (pt.temp !== null ? `<div style="color:#f97316;">Temp: <strong>${pt.temp} °C</strong></div>` : "") +
         (pt.hum !== null ? `<div style="color:#34d399;">Humidity: <strong>${pt.hum} %</strong></div>` : "") +
         (pt.lux !== null ? `<div style="color:#eab308;">Light: <strong>${pt.lux} lx</strong></div>` : "") +
-        (pt.rainPct !== null && pt.rainPct !== undefined ? `<div style="color:#38bdf8;">Rain: <strong>${pt.rainPct}% (${rainDesc})</strong></div>` : "");
+        (pt.isForecast
+          ? `<div style="color:#38bdf8;">Pred. Rain (${pt.predRainSrc || "Model"}): <strong>${pt.predRainPct >= 75 ? "Heavy" : pt.predRainPct >= 50 ? "Moderate" : pt.predRainPct >= 25 ? "Light" : "Dry"} (${pt.predRainPct || 0}%${pt.predRainMm > 0 ? ` · ${pt.predRainMm.toFixed(1)} mm/h` : ""})</strong></div>`
+          : (pt.rainPct !== null && pt.rainPct !== undefined ? `<div style="color:#38bdf8;">Rain: <strong>${pt.rainPct}% (${rainDesc})</strong></div>` : ""));
       drawCombinedChart();
     });
     chartCanvas.addEventListener("mouseleave", () => {

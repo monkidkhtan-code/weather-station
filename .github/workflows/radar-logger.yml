@@ -1,0 +1,21 @@
+name: 24/7 Farm Doppler Radar Logger
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  log-radar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Sample RainViewer Doppler Radar & Save to Firebase
+        run: node scripts/log_radar.mjs

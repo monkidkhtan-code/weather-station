@@ -19,6 +19,7 @@
 #include <WiFiMulti.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <HTTPUpdate.h>
 #include <Wire.h>
 #include <time.h>
 #include <Preferences.h>
@@ -27,13 +28,13 @@
 #include <LiquidCrystal_I2C.h>
 #include <ArduinoJson.h>
 
-#define FW_VERSION "1.1"
+#define FW_VERSION "1.2"
 #define BOOT_BTN_PIN 0
 
 // ===================== USER CONFIGURATION =====================
 // Network 1: Farm Wi-Fi
 const char* FARM_SSID       = "KHAGRIFARM_2.4";
-const char* FARM_PASSWORD   = "YOUR_FARM_WIFI_PASSWORD";
+const char* FARM_PASSWORD   = "123123farm";
 
 // Network 2: Home Wi-Fi
 const char* HOME_SSID       = "YOUR_HOME_2.4GHZ_WIFI";
@@ -267,6 +268,19 @@ unsigned long getEffectiveIntervalMs() {
   return sendIntervalMs;
 }
 
+uint64_t getClockAlignedSleepSec(unsigned long intervalSec) {
+  intervalSec = max(5UL, intervalSec);
+  time_t nowUtc = time(nullptr);
+  if (nowUtc > 1700000000L && intervalSec >= 60) {
+    unsigned long localSec = (unsigned long)(nowUtc + 8UL * 3600UL);
+    unsigned long rem = localSec % intervalSec;
+    uint64_t waitSec = intervalSec - rem;
+    if (waitSec < 5) waitSec += intervalSec;
+    return waitSec;
+  }
+  return intervalSec;
+}
+
 void sendTelemetry(const SensorReading& r) {
   if (WiFi.status() != WL_CONNECTED) {
     connectWiFi();
@@ -344,6 +358,55 @@ void sendTelemetry(const SensorReading& r) {
   }
 }
 
+void patchOtaStatus(const String& statusText) {
+  if (WiFi.status() != WL_CONNECTED) return;
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (!http.begin(client, FIREBASE_CONFIG_URL)) return;
+  http.setTimeout(5000);
+  http.addHeader("Content-Type", "application/json");
+  JsonDocument doc;
+  doc["ota_status"] = statusText;
+  String payload;
+  serializeJson(doc, payload);
+  http.PATCH(payload);
+  http.end();
+}
+
+void performHttpOtaIfRequested(const String& otaVer, const String& otaUrl, const String& otaStatus) {
+  if (otaVer.length() == 0) return;
+
+  // Confirm successful reboot into the requested firmware version
+  if (otaVer == FW_VERSION) {
+    if (otaStatus.startsWith("Downloading")) {
+      patchOtaStatus(String("Updated to v") + FW_VERSION);
+    }
+    return;
+  }
+
+  if (!otaUrl.startsWith("https://")) return;
+
+  Serial.printf("OTA requested: current=%s target=%s url=%s\n",
+                FW_VERSION, otaVer.c_str(), otaUrl.c_str());
+  patchOtaStatus("Downloading v" + otaVer + "...");
+
+  WiFiClientSecure otaClient;
+  otaClient.setInsecure();
+  httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  httpUpdate.rebootOnUpdate(true);
+
+  t_httpUpdate_return ret = httpUpdate.update(otaClient, otaUrl);
+  if (ret == HTTP_UPDATE_FAILED) {
+    String err = "Failed (" + String(httpUpdate.getLastError()) + "): " + httpUpdate.getLastErrorString();
+    Serial.println("OTA " + err);
+    patchOtaStatus(err);
+  } else if (ret == HTTP_UPDATE_NO_UPDATES) {
+    Serial.println("OTA no updates");
+    patchOtaStatus("No update available");
+  }
+}
+
 void fetchRemoteConfig() {
   if (WiFi.status() != WL_CONNECTED) return;
 
@@ -405,6 +468,13 @@ void fetchRemoteConfig() {
       } else if (cfg["deep_sleep_enabled"].is<bool>()) {
         powerMode = cfg["deep_sleep_enabled"].as<bool>() ? "deep_sleep" : "awake";
       }
+      String otaVer = cfg["ota_version"] | "";
+      String otaUrl = cfg["ota_url"] | "";
+      String otaStatus = cfg["ota_status"] | "";
+      otaVer.trim();
+      otaUrl.trim();
+      otaStatus.trim();
+
       prefs.begin("weather_cfg", false);
       prefs.putString("lcd_mode", lcdMode);
       prefs.putString("power_mode", powerMode);
@@ -412,6 +482,10 @@ void fetchRemoteConfig() {
 
       applyLcdMode(false);
       applyPowerMode();
+
+      http.end();
+      performHttpOtaIfRequested(otaVer, otaUrl, otaStatus);
+      return;
     }
   }
   http.end();
@@ -476,15 +550,19 @@ void loop() {
     applyLcdMode(false);
 
     unsigned long effectiveMs = getEffectiveIntervalMs();
-    if (!sentOnBoot || now - lastSendTime >= effectiveMs) {
+    static unsigned long nextSendWaitMs = 0;
+    if (!sentOnBoot || now - lastSendTime >= (nextSendWaitMs > 0 ? nextSendWaitMs : effectiveMs)) {
       sentOnBoot = true;
       lastSendTime = now;
       sendTelemetry(r);
       fetchRemoteConfig();
 
+      unsigned long nextEffSec = max(5UL, getEffectiveIntervalMs() / 1000UL);
+      uint64_t sleepSec = getClockAlignedSleepSec(nextEffSec);
+      nextSendWaitMs = (unsigned long)sleepSec * 1000UL;
+
       if (powerMode == "deep_sleep" && millis() >= lcdWakeUntilMs) {
-        uint64_t sleepSec = max(5UL, getEffectiveIntervalMs() / 1000UL);
-        Serial.printf("Entering Deep Sleep for %llu s...\n", sleepSec);
+        Serial.printf("Entering Clock-Aligned Deep Sleep for %llu s...\n", sleepSec);
         Serial.flush();
         esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);
         esp_sleep_enable_timer_wakeup(sleepSec * 1000000ULL);

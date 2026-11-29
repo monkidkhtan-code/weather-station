@@ -1121,6 +1121,9 @@
           <div style="font-size:0.74rem; color:var(--muted); margin-top:2px;" id="radarSubtitle">
             Real-time radar cloud tracking &amp; rain nowcasting centered on Tanjong Karang
           </div>
+          <div id="radarFusionBadge" style="font-size:0.75rem; color:#93c5fd; margin-top:4px;">
+            📡 Farm Radar + Sensor Fusion: Checking Doppler echo...
+          </div>
         </div>
         <a href="https://www.met.gov.my" target="_blank" rel="noopener noreferrer" class="btn-met-link" title="Open Official MET Malaysia Portal">
           ↗ MET Malaysia
@@ -1581,7 +1584,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.61";
+    const APP_VERSION = "1.2.69";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -1591,6 +1594,49 @@
     let currentReadIntervalSec = 10;
     let history = [];
     try { history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch (_) {}
+    let latestRadarInfo = null;
+    const radarHistoryMap = new Map();
+
+    function getRadarForTimestamp(tsMs) {
+      let best = null;
+      let bestDiff = 15 * 60000;
+      radarHistoryMap.forEach((val, key) => {
+        const diff = Math.abs(Number(key) - Number(tsMs));
+        if (diff <= bestDiff) {
+          bestDiff = diff;
+          best = val;
+        }
+      });
+      return best;
+    }
+
+    function getFreshLiveRadar(nowMs) {
+      if (!latestRadarInfo) return null;
+      return Math.abs(Number(nowMs) - Number(latestRadarInfo.ts || 0)) <= 25 * 60000 ? latestRadarInfo : null;
+    }
+
+    async function loadRadarFromFirebase() {
+      try {
+        const [liveRes, histRes] = await Promise.all([
+          fetch(`${RTDB_BASE}/radar_live/weather-01.json`),
+          fetch(`${RTDB_BASE}/radar_history.json`)
+        ]);
+        if (liveRes.ok) {
+          const live = await liveRes.json();
+          if (live && live.ts && (!latestRadarInfo || Number(live.ts) >= Number(latestRadarInfo.ts || 0))) {
+            latestRadarInfo = live;
+          }
+        }
+        if (histRes.ok) {
+          const hist = await histRes.json();
+          if (hist && typeof hist === "object") {
+            Object.values(hist).forEach(item => {
+              if (item && item.ts) radarHistoryMap.set(Number(item.ts), item);
+            });
+          }
+        }
+      } catch (_) {}
+    }
 
     function getEffectiveIntervalSec() {
       const base = Math.max(5, Number(currentReadIntervalSec) || 10);
@@ -2071,15 +2117,23 @@
         const ts = Number(p.ts);
         const hr = new Date(ts).getHours();
         const isNightOrHumid = (hr >= 19 || hr < 6) || (p.hum !== null && p.hum !== undefined && Number(p.hum) >= 82);
-        const jumpedUp = prevRp === null ? rp >= 25 : (rp - prevRp >= 4 || (prevRp <= 10 && rp >= 25));
+        const jumpedUp = prevRp === null ? rp >= 25 : (rp > prevRp && rp >= 25) || (rp - prevRp >= 4) || (prevRp <= 10 && rp >= 25);
         if (jumpedUp || rp >= 75) lastJumpTs = ts;
+
+        const rdr = getRadarForTimestamp(ts);
+        const rdrClear = rdr && rdr.overheadEcho === "none" && rdr.nearbyEcho === "none";
+        const rdrActive = rdr && rdr.overheadEcho !== "none";
 
         let state = "dry";
         if (rp <= 5) {
           state = "dry";
         } else if (rp < 25) {
-          state = (prevRp !== null && rp - prevRp >= 5) ? "active" : "mist";
-        } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 20 * 60000) {
+          state = (prevRp !== null && rp - prevRp >= 5) ? "active" : (rdrActive && rp >= 15 ? "active" : "mist");
+        } else if (rdrClear && rp < 75 && (prevRp === null || rp <= prevRp + 3)) {
+          state = "residual";
+        } else if (rdrActive) {
+          state = "active";
+        } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 35 * 60000 || (hr >= 6 && hr < 19 && rp > 30 && (prevRp === null || rp >= prevRp - 2)) || (hr >= 9 && hr < 19 && rp >= 25)) {
           state = "active";
         } else if (isNightOrHumid) {
           state = "residual";
@@ -2829,18 +2883,20 @@
           document.getElementById("humVal").textContent = humStr;
           document.getElementById("luxVal").textContent = luxStr;
 
+          const pointKey = Number(weather.updated_at || Date.now());
+          const priorHistory = history.filter(p => Number(p.ts) < pointKey - 30000);
           let rainMeta = { rPct: 0, rainLabel: "No Rain", isDrying: false, isOldDrying: false, isEasing: false, justStarted: false, isStarting: false, isResidualWet: false };
           if (weather.rain_raw !== undefined) {
             const rPct = Math.max(0, Math.min(100, Number(weather.rain_pct ?? 0)));
-            const recentRain = history.slice(-6).map(p => p.rainPct).filter(x => x !== null && x !== undefined);
+            const recentRain = priorHistory.slice(-6).map(p => p.rainPct).filter(x => x !== null && x !== undefined);
             const prevRain = recentRain.length ? recentRain[recentRain.length - 1] : rPct;
             const peakRain = recentRain.length ? Math.max(...recentRain) : rPct;
-            const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && rPct > 5 && rPct <= 45;
+            const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && (prevRain - rPct) >= 3 && rPct > 5 && rPct <= 45;
             const isEasing = rPct >= 25 && (prevRain - rPct) >= 6;
             const justStarted = rPct >= 25 && prevRain <= 10;
             const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
 
-            const rainHist = history.filter(p => p.rainPct !== null && p.rainPct !== undefined);
+            const rainHist = priorHistory.filter(p => p.rainPct !== null && p.rainPct !== undefined);
             const rainHistStates = computeRainPointStates(rainHist);
             let lastActiveTs = 0;
             for (let i = rainHist.length - 1; i >= 0; i--) {
@@ -2849,16 +2905,30 @@
                 break;
               }
             }
-            const minsSinceActiveRain = lastActiveTs ? (Date.now() - lastActiveTs) / 60000 : 999;
-            const isOldDrying = (isDrying || (rPct > 5 && rPct <= 45)) && !justStarted && !isStarting && (rPct - prevRain) < 4 && minsSinceActiveRain > 45;
+            const minsSinceActiveRain = lastActiveTs ? (pointKey - lastActiveTs) / 60000 : 999;
+            const isOldDryingBase = (isDrying || (rPct > 5 && rPct <= 30)) && !justStarted && !isStarting && rPct <= prevRain && minsSinceActiveRain > 45;
 
             // Night / High-Humidity Plateau Detection: MH-RD stays wet with zero/low evaporation after rain stops
             const hrNow = new Date().getHours();
             const isNightOrHumid = (hrNow >= 19 || hrNow < 6) || (weather.dht_valid && Number(weather.humidity) >= 82);
-            const wetWindow = history.filter(p => p.rainPct !== null && p.rainPct !== undefined && Number(p.ts) >= Date.now() - 60 * 60000);
-            const hasSustainedPlateau = wetWindow.length >= 2 && (Date.now() - Number(wetWindow[0].ts)) >= 20 * 60000;
-            const noFreshSpike = (rPct - prevRain) < 4 && rPct <= peakRain + 1;
-            const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15 && rPct < 75;
+            const wetWindow = priorHistory.filter(p => p.rainPct !== null && p.rainPct !== undefined && Number(p.ts) >= pointKey - 60 * 60000);
+            const hasSustainedPlateau = wetWindow.length >= 2 && (pointKey - Number(wetWindow[0].ts)) >= 20 * 60000;
+            const noFreshSpike = rPct <= prevRain && rPct <= peakRain + 1;
+            let isOldDrying = isOldDryingBase;
+            let isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && minsSinceActiveRain > 30 && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15 && rPct < 75;
+
+            // Doppler Radar + MH-RD Sensor Fusion
+            const liveRadar = getFreshLiveRadar(pointKey);
+            if (liveRadar) {
+              const radarClear = liveRadar.overheadEcho === "none" && liveRadar.nearbyEcho === "none";
+              const radarOverhead = liveRadar.overheadEcho !== "none";
+              if (radarClear && rPct >= 15 && rPct < 75 && (rPct - prevRain) < 4) {
+                isResidualWet = true;
+              } else if (radarOverhead && rPct >= 15 && !isDrying) {
+                isResidualWet = false;
+                isOldDrying = false;
+              }
+            }
 
             let rainLabel = "No Rain";
             let rainColor = "#38bdf8";
@@ -2925,7 +2995,6 @@
             document.getElementById("batSub").textContent = "Battery not connected";
           }
 
-          const pointKey = Number(weather.updated_at || Date.now());
           const ts = weather.updated_at ? new Date(weather.updated_at).toLocaleTimeString() : "just now";
           const hasExactOrSheetPoint = history.some(p =>
             Number(p.ts) === pointKey ||
@@ -2955,7 +3024,7 @@
           if (weather.battery_v !== undefined) {
             const v = Number(weather.battery_v);
             const pct = Math.max(0, Math.min(100, Number(weather.battery_pct ?? 0)));
-            const recentPts = history.slice(-20).filter(p => p.batV !== null && p.batV !== undefined);
+            const recentPts = history.filter(p => p.batV !== null && p.batV !== undefined).slice(-4);
             const delta = recentPts.length >= 2 ? v - recentPts[0].batV : 0;
             const isCharging = delta >= 0.015 || v >= 4.18;
 
@@ -4610,8 +4679,106 @@
             }).addTo(this.map)
           );
           this.showFrame(pastFrames.length > 0 ? pastFrames.length - 1 : 0);
+          await loadRadarFromFirebase();
+          await this.analyzeFramesAtFarm(pastFrames, nowcastFrames);
         } catch (_) {
           if (lbl) lbl.textContent = "Radar feed unavailable";
+        }
+      }
+      latLonToTilePixel(lat, lon, z = 7) {
+        const n = 2 ** z;
+        const xFloat = ((lon + 180) / 360) * n;
+        const latRad = (lat * Math.PI) / 180;
+        const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+        const x = Math.max(0, Math.min(n - 1, Math.floor(xFloat)));
+        const y = Math.max(0, Math.min(n - 1, Math.floor(yFloat)));
+        const px = Math.max(0, Math.min(255, Math.floor((xFloat - x) * 256)));
+        const py = Math.max(0, Math.min(255, Math.floor((yFloat - y) * 256)));
+        return { z, x, y, px, py };
+      }
+      classifyDbz(dbz) {
+        if (dbz <= 0) return "none";
+        if (dbz >= 45) return "heavy";
+        if (dbz >= 33) return "moderate";
+        return "light";
+      }
+      sampleRadarTile(path) {
+        return new Promise(resolve => {
+          const { z, x, y, px, py } = this.latLonToTilePixel(stationLoc.lat, stationLoc.lon, 7);
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            try {
+              const c = document.createElement("canvas");
+              c.width = 256; c.height = 256;
+              const ctx = c.getContext("2d", { willReadFrequently: true });
+              ctx.drawImage(img, 0, 0);
+              const data = ctx.getImageData(0, 0, 256, 256).data;
+              const scan = (rad) => {
+                let maxDbz = 0;
+                for (let dy = -rad; dy <= rad; dy++) {
+                  for (let dx = -rad; dx <= rad; dx++) {
+                    const ix = px + dx, iy = py + dy;
+                    if (ix < 0 || ix >= 256 || iy < 0 || iy >= 256) continue;
+                    const idx = (iy * 256 + ix) * 4;
+                    if (data[idx + 3] > 20) {
+                      const dbz = Math.max(10, data[idx] - 32);
+                      if (dbz > maxDbz) maxDbz = dbz;
+                    }
+                  }
+                }
+                return { echo: this.classifyDbz(maxDbz), maxDbz };
+              };
+              resolve({ overhead: scan(1), nearby: scan(5) });
+            } catch (_) {
+              resolve(null);
+            }
+          };
+          img.onerror = () => resolve(null);
+          img.src = `${this.host}${path}/256/${z}/${x}/${y}/0/0_0.png`;
+        });
+      }
+      async analyzeFramesAtFarm(pastFrames, nowcastFrames) {
+        const badge = document.getElementById("radarFusionBadge");
+        try {
+          const samples = await Promise.all(pastFrames.map(async f => {
+            const res = await this.sampleRadarTile(f.path);
+            if (!res) return null;
+            const tsMs = f.time * 1000;
+            const item = {
+              ts: tsMs,
+              overheadEcho: res.overhead.echo,
+              nearbyEcho: res.nearby.echo,
+              maxDbz: res.nearby.maxDbz,
+              overheadDbz: res.overhead.maxDbz
+            };
+            radarHistoryMap.set(tsMs, item);
+            return item;
+          }));
+          const valid = samples.filter(Boolean);
+          if (valid.length > 0) {
+            const latest = valid[valid.length - 1];
+            let nowcastEcho = "none";
+            if (nowcastFrames && nowcastFrames.length > 0) {
+              const nc = await this.sampleRadarTile(nowcastFrames[Math.min(1, nowcastFrames.length - 1)].path);
+              if (nc) nowcastEcho = nc.nearby.echo;
+            }
+            latestRadarInfo = { ...latest, nowcastEcho };
+            if (badge) {
+              const fmt = e => e === "none" ? "Clear" : e.charAt(0).toUpperCase() + e.slice(1);
+              const col = latest.overheadEcho !== "none" ? "#38bdf8" : latest.nearbyEcho !== "none" ? "#fbbf24" : "#86efac";
+              badge.style.color = col;
+              badge.textContent =
+                `📡 Farm Radar (${stationLoc.name}): Overhead ${fmt(latest.overheadEcho)}` +
+                `${latest.overheadDbz ? ` (~${latest.overheadDbz} dBZ)` : ""}` +
+                ` · Nearby 6 km: ${fmt(latest.nearbyEcho)}` +
+                ` · +20m Forecast: ${fmt(nowcastEcho)}`;
+            }
+            drawCombinedChart();
+            loadTelemetry();
+          }
+        } catch (_) {
+          if (badge) badge.textContent = "📡 Farm Radar Analysis: Unavailable";
         }
       }
       showFrame(index) {

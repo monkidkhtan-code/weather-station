@@ -1584,7 +1584,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.71";
+    const APP_VERSION = "1.2.72";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -2071,7 +2071,36 @@
 
         forecast.push({ ts: fTs, temp: predT, hum: predH, lux: predL, predRainPct, predRainMm, predRainSrc, isForecast: true });
       }
+      publishForecastRainToBridge(forecast);
       return forecast;
+    }
+
+    let lastForecastBridgeSyncMs = 0;
+    let lastForecastBridgeModel = "";
+    function publishForecastRainToBridge(forecast) {
+      if (!Array.isArray(forecast) || forecast.length === 0) return;
+      const now = Date.now();
+      if ((now - lastForecastBridgeSyncMs) < 180000 && lastForecastBridgeModel === selectedForecastModel) return;
+      lastForecastBridgeSyncMs = now;
+      lastForecastBridgeModel = selectedForecastModel;
+      const slots = forecast.map((p, idx) => ({
+        from: idx === 0 ? Math.max(now, Number(p.ts) - 15 * 60000) : Number(forecast[idx - 1].ts),
+        to: Number(p.ts),
+        predPct: Number(p.predRainPct || 0),
+        mm: Number(p.predRainMm || 0),
+        src: p.predRainSrc || selectedForecastModel
+      }));
+      fetch(`${RTDB_BASE}/weather_config/weather-01.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          forecastRain: {
+            updatedAt: now,
+            model: selectedForecastModel,
+            slots
+          }
+        })
+      }).catch(() => {});
     }
 
     // Shared MSN/CocoScale-style animated falling raindrop overlay across contiguous rain bands
@@ -2155,8 +2184,8 @@
         const rp = Number(p.rainPct);
         const ts = Number(p.ts);
         const hr = new Date(ts).getHours();
-        const isNightOrHumid = (hr >= 19 || hr < 6) || (p.hum !== null && p.hum !== undefined && Number(p.hum) >= 82);
-        const jumpedUp = prevRp === null ? rp >= 25 : (rp > prevRp && rp >= 25) || (rp - prevRp >= 4) || (prevRp <= 10 && rp >= 25);
+        const isNightOrHumid = (hr >= 19 || hr < 9) || (p.hum !== null && p.hum !== undefined && Number(p.hum) >= 82);
+        const jumpedUp = prevRp === null ? rp >= 35 : (rp - prevRp >= 5) || (prevRp <= 10 && rp >= 25);
         if (jumpedUp || rp >= 75) lastJumpTs = ts;
 
         const rdr = getRadarForTimestamp(ts);
@@ -2168,14 +2197,14 @@
           state = "dry";
         } else if (rp < 25) {
           state = (prevRp !== null && rp - prevRp >= 5) ? "active" : (rdrActive && rp >= 15 ? "active" : "mist");
-        } else if (rdrClear && rp < 75 && (prevRp === null || rp <= prevRp + 3)) {
+        } else if (rdrClear && rp < 75 && (prevRp === null || rp <= prevRp + 4)) {
           state = "residual";
         } else if (rdrActive) {
           state = "active";
-        } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 35 * 60000 || (hr >= 6 && hr < 19 && rp > 30 && (prevRp === null || rp >= prevRp - 2)) || (hr >= 9 && hr < 19 && rp >= 25)) {
+        } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 35 * 60000 || (hr >= 9 && hr < 19 && rp >= 30 && (prevRp === null || rp >= prevRp - 2))) {
           state = "active";
-        } else if (isNightOrHumid) {
-          state = "residual";
+        } else if (isNightOrHumid || rp <= 30) {
+          state = rp <= 30 && (prevRp === null || rp - prevRp < 5) ? "mist" : "residual";
         } else {
           state = "active";
         }
@@ -3003,8 +3032,13 @@
             let isOldDrying = isOldDryingBase;
             let isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && minsSinceActiveRain > 30 && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15 && rPct < 75;
 
+            // Night / Morning Condensation (Dew) guard: <= 30% slow creep without a >=5% rain jump
+            const isDewCondensation = rPct > 5 && rPct <= 30 && !justStarted && (rPct - prevRain) < 5 && minsSinceActiveRain > 35 &&
+              (hrNow >= 19 || hrNow < 9 || (weather.dht_valid && Number(weather.humidity) >= 85));
+
             // Doppler Radar + MH-RD Sensor Fusion
             const liveRadar = getFreshLiveRadar(pointKey);
+            let isDew = isDewCondensation;
             if (liveRadar) {
               const radarClear = liveRadar.overheadEcho === "none" && liveRadar.nearbyEcho === "none";
               const radarOverhead = liveRadar.overheadEcho !== "none";
@@ -3013,6 +3047,7 @@
               } else if (radarOverhead && rPct >= 15 && !isDrying) {
                 isResidualWet = false;
                 isOldDrying = false;
+                isDew = false;
               }
             }
 
@@ -3044,6 +3079,10 @@
               rainLabel = "Rain Stopped";
               rainColor = "#67e8f9";
               tagText = "DRYING";
+            } else if (isDew) {
+              rainLabel = "Mist / Dew";
+              rainColor = "#67e8f9";
+              tagText = "DEW";
             } else if (rPct >= 25) {
               rainLabel = isEasing ? "Easing Up" : "Light Rain";
               rainColor = "#60a5fa";
@@ -4930,6 +4969,7 @@
 
     drawCombinedChart();
     loadSheetHistory();
+    loadRadarFromFirebase().then(() => { drawCombinedChart(); loadTelemetry(); });
     loadModelBenchmark();
     loadConfig();
     loadTelemetry();

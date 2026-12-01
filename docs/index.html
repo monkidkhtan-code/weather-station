@@ -1584,7 +1584,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.72";
+    const APP_VERSION = "1.2.77";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -1599,7 +1599,7 @@
 
     function getRadarForTimestamp(tsMs) {
       let best = null;
-      let bestDiff = 15 * 60000;
+      let bestDiff = 25 * 60000;
       radarHistoryMap.forEach((val, key) => {
         const diff = Math.abs(Number(key) - Number(tsMs));
         if (diff <= bestDiff) {
@@ -2185,21 +2185,24 @@
         const ts = Number(p.ts);
         const hr = new Date(ts).getHours();
         const isNightOrHumid = (hr >= 19 || hr < 9) || (p.hum !== null && p.hum !== undefined && Number(p.hum) >= 82);
-        const jumpedUp = prevRp === null ? rp >= 35 : (rp - prevRp >= 5) || (prevRp <= 10 && rp >= 25);
+        const jumpThresh = (isNightOrHumid && rp < 60) ? 10 : 5;
+        const jumpedUp = prevRp === null ? rp >= 35 : (rp - prevRp >= jumpThresh) || (prevRp <= 10 && rp >= (isNightOrHumid ? 35 : 25));
         if (jumpedUp || rp >= 75) lastJumpTs = ts;
 
         const rdr = getRadarForTimestamp(ts);
         const rdrClear = rdr && rdr.overheadEcho === "none" && rdr.nearbyEcho === "none";
         const rdrActive = rdr && rdr.overheadEcho !== "none";
 
+        const rdrStrong = rdr && (rdr.overheadEcho === "moderate" || rdr.overheadEcho === "heavy");
+
         let state = "dry";
         if (rp <= 5) {
           state = "dry";
+        } else if (rdrClear && rp < 75) {
+          state = rp < 25 ? "mist" : "residual";
         } else if (rp < 25) {
-          state = (prevRp !== null && rp - prevRp >= 5) ? "active" : (rdrActive && rp >= 15 ? "active" : "mist");
-        } else if (rdrClear && rp < 75 && (prevRp === null || rp <= prevRp + 4)) {
-          state = "residual";
-        } else if (rdrActive) {
+          state = (rp >= 20 && prevRp !== null && rp - prevRp >= jumpThresh) || (rdrStrong && rp >= 15) ? "active" : "mist";
+        } else if (rdrStrong || (rdrActive && rp >= 35)) {
           state = "active";
         } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 35 * 60000 || (hr >= 9 && hr < 19 && rp >= 30 && (prevRp === null || rp >= prevRp - 2))) {
           state = "active";
@@ -2207,6 +2210,12 @@
           state = rp <= 30 && (prevRp === null || rp - prevRp < 5) ? "mist" : "residual";
         } else {
           state = "active";
+        }
+        // Final Doppler Radar Gate: verify radar overhead before putting on the animated rain overlay
+        if (state === "active" && rdr && rdr.overheadEcho === "none" && rp < 80) {
+          if (rdr.nearbyEcho === "none" || rp < 55) {
+            state = rp < 25 ? "mist" : "residual";
+          }
         }
         states.set(p, state);
         prevRp = rp;

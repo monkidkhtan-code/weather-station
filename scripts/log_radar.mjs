@@ -145,11 +145,14 @@ function sampleRegion(rgba, width, height, cx, cy, radiusPx) {
       if (x < 0 || x >= width || y < 0 || y >= height) continue;
       totalCount++;
       const idx = (y * width + x) * 4;
-      const r = rgba[idx];
-      const a = rgba[idx + 3];
+      const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2], a = rgba[idx + 3];
       if (a > 20) {
-        // RainViewer color=0 encodes raw dBZ as pixel = dBZ + 32
-        const dbz = Math.max(10, r - 32);
+        let dbz = 18;
+        if (r >= 180 && g < 100) dbz = 52;
+        else if (r >= 200 && g >= 100 && g < 175 && b < 90) dbz = 46;
+        else if (r >= 190 && g >= 175 && b < 110) dbz = 40;
+        else if (b >= 150 && r < 100 && g < 140) dbz = 33;
+        else if (b >= 120 && r < 130) dbz = 24;
         hitCount++;
         if (dbz > maxDbz) maxDbz = dbz;
       }
@@ -164,7 +167,7 @@ function sampleRegion(rgba, width, height, cx, cy, radiusPx) {
 
 async function analyzeFrame(host, path, loc) {
   const { z, x, y, px, py } = latLonToTilePixel(loc.lat, loc.lon, 7);
-  const url = `${host}${path}/256/${z}/${x}/${y}/0/0_0.png`;
+  const url = `${host}${path}/256/${z}/${x}/${y}/2/0_0.png`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Tile HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());

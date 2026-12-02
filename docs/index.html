@@ -975,13 +975,10 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <!-- KH ClimateSense Custom SVG Logo -->
-      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="KH ClimateSense Logo">
-        <rect x="1" y="1" width="38" height="38" rx="9" fill="#10291e" stroke="#22c55e" stroke-width="1.5"/>
-        <circle cx="28" cy="11" r="4.5" fill="#eab308"/>
-        <path d="M12 24.5C9.8 24.5 8 22.8 8 20.7C8 18.8 9.4 17.2 11.2 17C11.9 14.4 14.3 12.5 17.1 12.5C20.5 12.5 23.2 15.1 23.2 18.4C23.2 18.6 23.2 18.8 23.1 19C24.8 19.3 26 20.7 26 22.4C26 24.3 24.4 25.8 22.4 25.8H12V24.5Z" fill="#ecfdf5" opacity="0.92"/>
-        <text x="10.5" y="34.5" fill="#4ade80" font-family="Inter, Arial, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.6">KH</text>
-      </svg>
+      <!-- KH ClimateSense Logo -->
+      <div style="width:44px; height:44px; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+        <img src="./assets/kh-logo.png" alt="KH ClimateSense Logo" style="width:100%; height:100%; object-fit:contain; transform:scale(1.68); mix-blend-mode:screen;" />
+      </div>
       <div>
         <div class="brand-title-row">
           <h1>KH ClimateSense</h1>
@@ -1350,15 +1347,20 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <div class="footer-row">
-        <div>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <strong style="font-size:0.95rem;">KH ClimateSense</strong>
-            <span class="fw-pill" id="footerFwPill">App v1.2.7 · ESP32 FW v1.1</span>
-            <span class="live-pill">LIVE FIREBASE</span>
-            <span style="font-size:0.76rem; color:var(--muted);">Updated: Nov 2026</span>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="width:40px; height:40px; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <img src="./assets/kh-logo.png" alt="KH ClimateSense Logo" style="width:100%; height:100%; object-fit:contain; transform:scale(1.68); mix-blend-mode:screen;" />
           </div>
-          <div style="font-size:0.78rem; color:var(--muted); margin-top:4px;">
-            Farm Microclimate &amp; Weather Station · DHT22 + BH1750 + Rain + 18650 Battery
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:0.95rem;">KH ClimateSense</strong>
+              <span class="fw-pill" id="footerFwPill">App v1.2.7 · ESP32 FW v1.1</span>
+              <span class="live-pill">LIVE FIREBASE</span>
+              <span style="font-size:0.76rem; color:var(--muted);">Updated: Nov 2026</span>
+            </div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-top:4px;">
+              Farm Microclimate &amp; Weather Station · DHT22 + BH1750 + Rain + 18650 Battery
+            </div>
           </div>
         </div>
         <div>
@@ -1584,7 +1586,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.77";
+    const APP_VERSION = "1.2.85";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -2869,11 +2871,14 @@
       let glow = "rgba(234, 179, 8, 0.25)";
       let skyTag = "Partly Cloudy";
 
-      // 1. Active or transitioning rainfall states take priority
-      if (rPct >= 75 || (!phase.isNight && rPct >= 60 && lux !== null && lux < 5000)) {
+      // 1. Active or transitioning rainfall states take priority (verified with Doppler radar intensity when available)
+      const vTier = rainMeta.verifiedTier || null;
+      const isHeavyCond = vTier ? (vTier === "heavy") : (rPct >= 75 || (!phase.isNight && rPct >= 60 && lux !== null && lux < 5000));
+      const isModCond = vTier ? (vTier === "moderate") : (rPct >= 50 || (justStarted && rPct >= 45));
+      if (!rainMeta.isResidualWet && !rainMeta.isOldDrying && !rainMeta.isDew && isHeavyCond) {
         icon = `accu_thunderstorm_${suf}.png`;
         title = isEasing ? "Storm Easing" : (phase.isNight ? "Stormy Night" : "Heavy Rain & Storm");
-        desc = `Heavy downpour detected on the farm (wetness ${rPct}%, ${hTxt}). ${!phase.isNight && lux !== null && lux < 8000 ? "Thick storm clouds overhead." : "Stay alert for runoff."}`;
+        desc = `Heavy downpour detected on the farm (wetness ${rPct}%, ${hTxt}${vTier ? ", radar-verified" : ""}). ${!phase.isNight && lux !== null && lux < 8000 ? "Thick storm clouds overhead." : "Stay alert for runoff."}`;
         glow = "rgba(249, 115, 22, 0.30)";
         skyTag = "Heavy Storm";
       } else if (rainMeta.isResidualWet) {
@@ -2882,10 +2887,10 @@
         desc = `No new rainfall detected recently — leftover moisture on sensor (${rPct}% wetness, slow evaporation at ${hTxt}).`;
         glow = "rgba(103, 232, 249, 0.22)";
         skyTag = "Low Evap";
-      } else if (rPct >= 50 || (justStarted && rPct >= 45)) {
+      } else if (!rainMeta.isOldDrying && !rainMeta.isDew && isModCond) {
         icon = `accu_rain_${suf}.png`;
         title = isEasing ? "Rain Easing" : (justStarted ? "Rain Just Started" : "Steady Rain");
-        desc = `Active moderate rainfall across the farm (wetness ${rPct}%, ${tTxt}, ${hTxt}).`;
+        desc = `Active moderate rainfall across the farm (wetness ${rPct}%, ${tTxt}, ${hTxt}${vTier ? ", radar-verified" : ""}).`;
         glow = "rgba(96, 165, 250, 0.30)";
         skyTag = "Rainy";
       } else if (rPct >= 25 && (isEasing || justStarted)) {
@@ -3048,15 +3053,20 @@
             // Doppler Radar + MH-RD Sensor Fusion
             const liveRadar = getFreshLiveRadar(pointKey);
             let isDew = isDewCondensation;
+            let verifiedTier = null;
             if (liveRadar) {
               const radarClear = liveRadar.overheadEcho === "none" && liveRadar.nearbyEcho === "none";
               const radarOverhead = liveRadar.overheadEcho !== "none";
-              if (radarClear && rPct >= 15 && rPct < 75 && (rPct - prevRain) < 4) {
+              const radarEcho = radarOverhead ? liveRadar.overheadEcho : liveRadar.nearbyEcho;
+              if (radarClear && rPct >= 15 && rPct < 85 && (rPct - prevRain) < 4) {
                 isResidualWet = true;
               } else if (radarOverhead && rPct >= 15 && !isDrying) {
                 isResidualWet = false;
                 isOldDrying = false;
                 isDew = false;
+              }
+              if (radarEcho !== "none" && rPct >= 25 && !isResidualWet && !isOldDrying && !isDew && !isDrying) {
+                verifiedTier = radarEcho; // "light" | "moderate" | "heavy"
               }
             }
 
@@ -3068,10 +3078,6 @@
               rainLabel = "Rain Started";
               rainColor = "#60a5fa";
               tagText = "STARTED";
-            } else if (rPct >= 75) {
-              rainLabel = isEasing ? "Easing Up" : "Heavy Rain";
-              rainColor = "#f97316";
-              tagText = isEasing ? "EASING" : "HEAVY RAIN";
             } else if (isOldDrying) {
               rainLabel = "No Rain";
               rainColor = "#38bdf8";
@@ -3080,10 +3086,6 @@
               rainLabel = "Residual Wet";
               rainColor = "#67e8f9";
               tagText = "LOW EVAP";
-            } else if (rPct >= 50) {
-              rainLabel = isEasing ? "Easing Up" : "Mod. Rain";
-              rainColor = "#818cf8";
-              tagText = isEasing ? "EASING" : "RAINING";
             } else if (isDrying) {
               rainLabel = "Rain Stopped";
               rainColor = "#67e8f9";
@@ -3092,7 +3094,15 @@
               rainLabel = "Mist / Dew";
               rainColor = "#67e8f9";
               tagText = "DEW";
-            } else if (rPct >= 25) {
+            } else if (verifiedTier === "heavy" || (!verifiedTier && rPct >= 75)) {
+              rainLabel = isEasing ? "Easing Up" : "Heavy Rain";
+              rainColor = "#f97316";
+              tagText = isEasing ? "EASING" : "HEAVY RAIN";
+            } else if (verifiedTier === "moderate" || (!verifiedTier && rPct >= 50)) {
+              rainLabel = isEasing ? "Easing Up" : "Mod. Rain";
+              rainColor = "#818cf8";
+              tagText = isEasing ? "EASING" : "RAINING";
+            } else if (verifiedTier === "light" || (!verifiedTier && rPct >= 25)) {
               rainLabel = isEasing ? "Easing Up" : "Light Rain";
               rainColor = "#60a5fa";
               tagText = isEasing ? "EASING" : "LIGHT RAIN";
@@ -3106,13 +3116,14 @@
               tagText = "DAMP";
             }
 
-            rainMeta = { rPct, rainLabel, isDrying, isOldDrying, isEasing, justStarted, isStarting, isResidualWet };
+            rainMeta = { rPct, rainLabel, isDrying, isOldDrying, isEasing, justStarted, isStarting, isResidualWet, isDew, verifiedTier };
             const rainValEl = document.getElementById("rainVal");
             rainValEl.textContent = rainLabel;
             rainValEl.style.color = rainColor;
             document.getElementById("rainTag").textContent = tagText;
+            const radarSub = verifiedTier ? ` · Radar: ${verifiedTier.charAt(0).toUpperCase() + verifiedTier.slice(1)}` : "";
             document.getElementById("rainSub").textContent =
-              `MH-RD · GPIO 34 · ${isResidualWet ? "Slow dry " : (isDrying || isOldDrying) ? "Drying " : isEasing ? "Slowing " : ""}${rPct}%`;
+              `MH-RD · GPIO 34 · ${isResidualWet ? "Slow dry " : (isDrying || isOldDrying) ? "Drying " : isEasing ? "Slowing " : ""}${rPct}%${radarSub}`;
           } else {
             document.getElementById("rainVal").textContent = "--";
             document.getElementById("rainTag").textContent = "LIVE";
@@ -4806,15 +4817,11 @@
             slider.max = allFrames.length - 1;
             slider.value = pastFrames.length - 1;
           }
-          this.radarLayers.forEach(l => { try { this.map.removeLayer(l); } catch (_) {} });
-          this.radarLayers = allFrames.map(frame =>
-            L.tileLayer(`${this.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-              opacity: 0, zIndex: 100, maxNativeZoom: 7, maxZoom: 18, tileSize: 256
-            }).addTo(this.map)
-          );
+          this.radarLayers.forEach(l => { if (l) try { this.map.removeLayer(l); } catch (_) {} });
+          this.radarLayers = allFrames.map(() => null);
           this.showFrame(pastFrames.length > 0 ? pastFrames.length - 1 : 0);
           await loadRadarFromFirebase();
-          await this.analyzeFramesAtFarm(pastFrames, nowcastFrames);
+          await this.analyzeFramesAtFarm(pastFrames.slice(-6), nowcastFrames);
         } catch (_) {
           if (lbl) lbl.textContent = "Radar feed unavailable";
         }
@@ -4856,7 +4863,13 @@
                     if (ix < 0 || ix >= 256 || iy < 0 || iy >= 256) continue;
                     const idx = (iy * 256 + ix) * 4;
                     if (data[idx + 3] > 20) {
-                      const dbz = Math.max(10, data[idx] - 32);
+                      const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                      let dbz = 18;
+                      if (r >= 180 && g < 100) dbz = 52;
+                      else if (r >= 200 && g >= 100 && g < 175 && b < 90) dbz = 46;
+                      else if (r >= 190 && g >= 175 && b < 110) dbz = 40;
+                      else if (b >= 150 && r < 100 && g < 140) dbz = 33;
+                      else if (b >= 120 && r < 130) dbz = 24;
                       if (dbz > maxDbz) maxDbz = dbz;
                     }
                   }
@@ -4869,7 +4882,7 @@
             }
           };
           img.onerror = () => resolve(null);
-          img.src = `${this.host}${path}/256/${z}/${x}/${y}/0/0_0.png`;
+          img.src = `${this.host}${path}/256/${z}/${x}/${y}/2/0_0.png`;
         });
       }
       async analyzeFramesAtFarm(pastFrames, nowcastFrames) {
@@ -4915,10 +4928,79 @@
           if (badge) badge.textContent = "📡 Farm Radar Analysis: Unavailable";
         }
       }
+      createClassicRadarLayer(path) {
+        const host = this.host;
+        const imgCache = new Map();
+        const loadNativeImg = (url) => {
+          if (imgCache.has(url)) return imgCache.get(url);
+          const p = new Promise(resolve => {
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = url;
+          });
+          imgCache.set(url, p);
+          return p;
+        };
+        const ClassicLayer = L.GridLayer.extend({
+          createTile(coords, done) {
+            const tile = document.createElement("canvas");
+            const size = this.getTileSize();
+            tile.width = size.x;
+            tile.height = size.y;
+            const nativeZ = Math.min(7, coords.z);
+            const scale = 2 ** (coords.z - nativeZ);
+            const tx = Math.floor(coords.x / scale);
+            const ty = Math.floor(coords.y / scale);
+            const subW = size.x / scale;
+            const sx = (coords.x - tx * scale) * subW;
+            const sy = (coords.y - ty * scale) * subW;
+            const url = `${host}${path}/256/${nativeZ}/${tx}/${ty}/2/1_1.png`;
+            loadNativeImg(url).then(img => {
+              if (!img) return done(null, tile);
+              try {
+                const ctx = tile.getContext("2d", { willReadFrequently: true });
+                ctx.drawImage(img, sx, sy, subW, subW, 0, 0, size.x, size.y);
+                const imgData = ctx.getImageData(0, 0, size.x, size.y);
+                const d = imgData.data;
+                for (let i = 0; i < d.length; i += 4) {
+                  const a = d[i + 3];
+                  if (a <= 15) continue;
+                  const r = d[i], g = d[i + 1], b = d[i + 2];
+                  if (r >= 180 && g < 100) {
+                    d[i] = 213; d[i + 1] = 0; d[i + 2] = 0;           // Storm (Red)
+                  } else if (r >= 200 && g >= 100 && g < 175 && b < 90) {
+                    d[i] = 255; d[i + 1] = 109; d[i + 2] = 0;         // Heavy (Orange)
+                  } else if (r >= 190 && g >= 175 && b < 110) {
+                    d[i] = 255; d[i + 1] = 171; d[i + 2] = 0;         // Mod-Heavy (Amber)
+                  } else if (b >= 150 && r < 100 && g < 140) {
+                    d[i] = 255; d[i + 1] = 214; d[i + 2] = 0;         // Moderate (Yellow)
+                  } else if (b >= 120 && r < 130) {
+                    d[i] = 0; d[i + 1] = 230; d[i + 2] = 118;         // Light-Mod (Bright Green)
+                  } else {
+                    d[i] = 0; d[i + 1] = 200; d[i + 2] = 83;          // Light / Mist (Green)
+                    d[i + 3] = Math.round(a * 0.85);
+                  }
+                }
+                ctx.putImageData(imgData, 0, 0);
+              } catch (_) {}
+              done(null, tile);
+            });
+            return tile;
+          }
+        });
+        return new ClassicLayer({ opacity: 0, zIndex: 100, maxZoom: 18, tileSize: 256 });
+      }
       showFrame(index) {
         if (index < 0 || index >= this.radarLayers.length) return;
         this.currentFrame = index;
-        this.radarLayers.forEach((layer, idx) => layer.setOpacity(idx === index ? 0.78 : 0));
+        if (!this.radarLayers[index] && this.frames[index]) {
+          this.radarLayers[index] = this.createClassicRadarLayer(this.frames[index].path).addTo(this.map);
+        }
+        this.radarLayers.forEach((layer, idx) => {
+          if (layer) layer.setOpacity(idx === index ? 0.78 : 0);
+        });
         const slider = document.getElementById("radar-time-slider");
         if (slider) slider.value = index;
         const frame = this.frames[index];

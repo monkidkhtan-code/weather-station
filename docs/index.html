@@ -1189,12 +1189,16 @@
     <section class="card benchmark-card">
       <div class="card-head" style="flex-wrap:wrap;">
         <div>
-          <div class="card-title">Forecast Model Accuracy — Past 7 Days</div>
+          <div class="card-title" id="benchmarkCardTitle">Forecast Model Accuracy — Past 7 Days</div>
           <div style="font-size:0.75rem; color:var(--muted); margin-top:2px;" id="benchmarkLocSubtitle">
             Backtesting global weather models against your live ESP32 readings in Tanjong Karang (3.420° N, 101.203° E)
           </div>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div class="series-pills" id="benchmarkDaysPills">
+            <button class="series-btn active" data-bdays="7">7 Days</button>
+            <button class="series-btn" data-bdays="14">14 Days</button>
+          </div>
           <span class="pill-tag" id="benchmarkCoveragePill">7-Day Backtest</span>
           <button class="btn-sm" id="refreshBenchmarkBtn">↻ Refresh Benchmark</button>
         </div>
@@ -1586,7 +1590,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.85";
+    const APP_VERSION = "1.2.87";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -2430,11 +2434,13 @@
           const x1 = xForTs(pt.ts);
           const wCell = Math.max(2, x1 - x0);
           if (pct >= 25) {
+            const bandSrc = pt.predRainSrc || "Model";
             if (!fBand) {
-              fBand = { px1: x0, px2: x1, intensity: pct / 100 };
+              fBand = { px1: x0, px2: x1, intensity: pct / 100, src: bandSrc };
             } else {
               fBand.px2 = x1;
               fBand.intensity = Math.max(fBand.intensity, pct / 100);
+              if (fBand.src !== bandSrc && !fBand.src.includes(bandSrc)) fBand.src = bandSrc;
             }
             const barH = Math.max(4, (pct / 100) * plotH * 0.45);
             const yTop = padT + plotH - barH;
@@ -2458,6 +2464,27 @@
           ctx.save();
           ctx.globalAlpha = 0.72;
           drawAnimatedRainBands(ctx, forecastRainBands, padT, plotH);
+          ctx.restore();
+          ctx.save();
+          ctx.font = "bold 9.5px Inter, system-ui, sans-serif";
+          forecastRainBands.forEach(b => {
+            const srcLabel = b.src === "RainViewer Radar" ? "📡 Radar" : `☔ ${b.src}`;
+            const tw = ctx.measureText(srcLabel).width + 10;
+            const cx = (b.px1 + b.px2) / 2;
+            const bx = Math.max(padL + 2, Math.min(padL + plotW - tw - 2, cx - tw / 2));
+            const by = padT + 18;
+            ctx.fillStyle = "rgba(11, 25, 19, 0.82)";
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw, 16, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#bae6fd";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(srcLabel, bx + tw / 2, by + 8.5);
+          });
           ctx.restore();
         }
       }
@@ -3630,12 +3657,12 @@
 
     function evaluateMetMalaysia() {
       const now = Date.now();
-      const weekAgo = now - 7 * 86400_000;
+      const daysAgo = now - (window.benchmarkDays || 7) * 86400_000;
       const dailyActuals = new Map();
 
       history.forEach(p => {
         const ts = Number(p.ts);
-        if (!ts || ts < weekAgo || ts > now) return;
+        if (!ts || ts < daysAgo || ts > now) return;
         const dKey = toLocalDateKey(ts);
         const hr = new Date(ts).getHours();
         const period = (hr >= 6 && hr < 12) ? "morning" : (hr >= 12 && hr < 19) ? "afternoon" : "night";
@@ -3721,7 +3748,7 @@
       if (btn) btn.textContent = "↻ Loading…";
       try {
         const modelParam = BENCHMARK_MODELS.map(m => m.id).join(",");
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${stationLoc.lat}&longitude=${stationLoc.lon}&hourly=temperature_2m,relative_humidity_2m,precipitation,shortwave_radiation,cloud_cover&past_days=7&forecast_days=2&timezone=Asia%2FKuala_Lumpur&models=${modelParam}`;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${stationLoc.lat}&longitude=${stationLoc.lon}&hourly=temperature_2m,relative_humidity_2m,precipitation,shortwave_radiation,cloud_cover&past_days=14&forecast_days=2&timezone=Asia%2FKuala_Lumpur&models=${modelParam}`;
         const [omRes] = await Promise.all([
           fetch(url),
           loadMetMalaysiaBenchmark(force)
@@ -3743,8 +3770,11 @@
 
     function evaluateModelBenchmark() {
       if (!benchmarkHourlyData) return;
+      const bDays = window.benchmarkDays || 7;
+      const titleEl = document.getElementById("benchmarkCardTitle");
+      if (titleEl) titleEl.textContent = `Forecast Model Accuracy — Past ${bDays} Days`;
       const now = Date.now();
-      const weekAgo = now - 7 * 86400_000;
+      const weekAgo = now - bDays * 86400_000;
 
       // Bucket actual ESP32 readings by local hour (using active-rain filter so residual night wetness isn't scored as rain)
       const histRainStates = computeRainPointStates(history);
@@ -3889,7 +3919,7 @@
         const rStr = r.rainAcc !== null ? `Rain Hit ${r.rainAcc.toFixed(0)}%` : "Rain n/a";
         const winHeader = isWin
           ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px; font-size:0.69rem; font-weight:800; color:#86efac; letter-spacing:0.04em; text-transform:uppercase;">
-               <span>🏆 Most Accurate Model (Past 7 Days)</span>
+               <span>🏆 Most Accurate Model (Past ${window.benchmarkDays || 7} Days)</span>
                <span style="color:var(--muted); font-weight:600; text-transform:none;">${matchedHours.length}h matched</span>
              </div>`
           : "";
@@ -4482,7 +4512,7 @@
 
       const pts = best.series;
       rainVerifyPoints = pts;
-      titleEl.textContent = `7-Day Rain Verification — Your Station vs. #1 ${best.name}`;
+      titleEl.textContent = `${window.benchmarkDays || 7}-Day Rain Verification — Your Station vs. #1 ${best.name}`;
       if (best.rCnt > 0) {
         pillEl.textContent = `Rain Hit: ${best.rainAcc.toFixed(0)}% (${best.rHit}/${best.rCnt}h matched)`;
         pillEl.className = best.rainAcc >= 70 ? "rain-alert-pill is-dry" : "rain-alert-pill";
@@ -5047,6 +5077,15 @@
     window.radarService = new RadarService();
     window.radarService.init();
 
+    window.benchmarkDays = 7;
+    document.querySelectorAll("#benchmarkDaysPills .series-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#benchmarkDaysPills .series-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        window.benchmarkDays = Number(btn.dataset.bdays) || 7;
+        evaluateModelBenchmark();
+      });
+    });
     document.getElementById("refreshBenchmarkBtn").addEventListener("click", () => loadModelBenchmark(true));
     document.querySelectorAll("#benchmarkMetricPills .series-btn").forEach(btn => {
       btn.addEventListener("click", () => {

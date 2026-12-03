@@ -1100,6 +1100,40 @@
                 <button class="series-btn active" id="panLive" title="Jump to Live">Live</button>
                 <button class="series-btn" id="panNext" title="Next window">▶</button>
               </div>
+              <button class="series-btn" id="scaleToggleBtn" title="Adjust Y-Axis Scales">⚖ Scale</button>
+            </div>
+          </div>
+
+          <div id="climateScalePanel" style="display:none; background:rgba(8,22,16,0.75); border:1px solid #1e4432; border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:0.78rem;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="min-width:110px; color:#34d399; font-weight:700;">💧 Humidity (%):</span>
+                <div class="series-pills" data-scale-key="hum">
+                  <button type="button" class="series-btn active" data-mode="adaptive">Adaptive</button>
+                  <button type="button" class="series-btn" data-mode="range">Range</button>
+                </div>
+                <label style="color:var(--muted);">Min: <input id="scHumMin" type="number" step="1" style="width:62px; padding:3px 6px; border-radius:6px; border:1px solid #26533d; background:#0b1c14; color:#f0fdf4;" /> %</label>
+                <label style="color:var(--muted);">Max: <input id="scHumMax" type="number" step="1" style="width:62px; padding:3px 6px; border-radius:6px; border:1px solid #26533d; background:#0b1c14; color:#f0fdf4;" /> %</label>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="min-width:110px; color:#f97316; font-weight:700;">🌡 Temp (°C):</span>
+                <div class="series-pills" data-scale-key="temp">
+                  <button type="button" class="series-btn active" data-mode="adaptive">Adaptive</button>
+                  <button type="button" class="series-btn" data-mode="range">Range</button>
+                </div>
+                <label style="color:var(--muted);">Min: <input id="scTempMin" type="number" step="0.5" style="width:62px; padding:3px 6px; border-radius:6px; border:1px solid #26533d; background:#0b1c14; color:#f0fdf4;" /> °C</label>
+                <label style="color:var(--muted);">Max: <input id="scTempMax" type="number" step="0.5" style="width:62px; padding:3px 6px; border-radius:6px; border:1px solid #26533d; background:#0b1c14; color:#f0fdf4;" /> °C</label>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="min-width:110px; color:#eab308; font-weight:700;">☀ Light (Lux):</span>
+                <div class="series-pills" data-scale-key="lux">
+                  <button type="button" class="series-btn active" data-mode="adaptive">Adaptive</button>
+                  <button type="button" class="series-btn" data-mode="range">Range</button>
+                </div>
+                <label style="color:var(--muted);">Min: <input id="scLuxMin" type="number" step="100" style="width:68px; padding:3px 6px; border-radius:6px; border:1px solid #26533d; background:#0b1c14; color:#f0fdf4;" /> lx</label>
+                <label style="color:var(--muted);">Max: <input id="scLuxMax" type="number" step="500" style="width:74px; padding:3px 6px; border-radius:6px; border:1px solid #26533d; background:#0b1c14; color:#f0fdf4;" /> lx</label>
+                <button type="button" class="btn-sm primary" id="scApplySaveBtn" style="margin-left:auto;">💾 Apply &amp; Save</button>
+              </div>
             </div>
           </div>
 
@@ -1590,7 +1624,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.87";
+    const APP_VERSION = "1.2.88";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -1751,6 +1785,38 @@
       }
     }
 
+    const SCALES_STORAGE_KEY = "kh_climatesense_scales_v1";
+    const DEFAULT_CLIMATE_SCALES = {
+      hum:  { mode: "range", min: 0, max: 100 },
+      temp: { mode: "range", min: 20, max: 45 },
+      lux:  { mode: "adaptive", min: 0, max: 50000 }
+    };
+    let climateScales = (() => {
+      try {
+        const s = JSON.parse(localStorage.getItem(SCALES_STORAGE_KEY) || "null");
+        if (s && s.hum && s.temp && s.lux) return s;
+      } catch (_) {}
+      return JSON.parse(JSON.stringify(DEFAULT_CLIMATE_SCALES));
+    })();
+
+    function syncScalePanelUI() {
+      const map = {
+        hum:  ["scHumMin", "scHumMax"],
+        temp: ["scTempMin", "scTempMax"],
+        lux:  ["scLuxMin", "scLuxMax"]
+      };
+      Object.entries(map).forEach(([k, [minId, maxId]]) => {
+        const cfg = climateScales[k] || DEFAULT_CLIMATE_SCALES[k];
+        const minEl = document.getElementById(minId);
+        const maxEl = document.getElementById(maxId);
+        if (minEl) minEl.value = cfg.min;
+        if (maxEl) maxEl.value = cfg.max;
+        document.querySelectorAll(`#climateScalePanel .series-pills[data-scale-key="${k}"] .series-btn`).forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.mode === cfg.mode);
+        });
+      });
+    }
+
     async function saveAppPrefs() {
       try {
         await fetch(`${RTDB_BASE}/weather_config/weather-01/appPrefs.json`, {
@@ -1762,7 +1828,8 @@
             climate_hours: selectedHours,
             battery_hours: batSelectedHours,
             battery_mah: Number(document.getElementById("batteryMahInput").value) || 3000,
-            stationLocation: stationLoc
+            stationLocation: stationLoc,
+            climateScales
           })
         });
       } catch (_) {}
@@ -1813,6 +1880,16 @@
       }
       if (prefs.battery_mah) {
         document.getElementById("batteryMahInput").value = Number(prefs.battery_mah);
+      }
+      if (prefs.climateScales && typeof prefs.climateScales === "object") {
+        ["hum", "temp", "lux"].forEach(k => {
+          const sc = prefs.climateScales[k];
+          if (sc && (sc.mode === "adaptive" || sc.mode === "range") && Number.isFinite(Number(sc.min)) && Number.isFinite(Number(sc.max))) {
+            climateScales[k] = { mode: sc.mode, min: Number(sc.min), max: Number(sc.max) };
+          }
+        });
+        try { localStorage.setItem(SCALES_STORAGE_KEY, JSON.stringify(climateScales)); } catch (_) {}
+        syncScalePanelUI();
       }
       drawCombinedChart();
     }
@@ -2284,8 +2361,26 @@
       // Day (06:00-19:00) vs Night background bands + labels (shared helper)
       drawDayNightBands(ctx, allPts, xForTs, padL, plotW, padT, plotH);
 
-      // Grid lines (0..100 for Humidity, 20..45°C for Temperature)
-      const TEMP_MIN = 20, TEMP_MAX = 45;
+      // Compute dynamic (Adaptive or Range) Y-axis bounds for Humidity, Temp, and Lux
+      const getAdaptiveBounds = (key, defMin, defMax, pad, clampMin = -Infinity, clampMax = Infinity) => {
+        const vals = allPts.map(p => p[key]).filter(v => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
+        if (!vals.length) return [defMin, defMax];
+        let lo = Math.floor(Math.min(...vals) - pad);
+        let hi = Math.ceil(Math.max(...vals) + pad);
+        if (hi - lo < 2) { lo -= 1; hi += 1; }
+        return [Math.max(clampMin, lo), Math.min(clampMax, hi)];
+      };
+      const [HUM_MIN, HUM_MAX] = climateScales.hum.mode === "adaptive"
+        ? getAdaptiveBounds("hum", 0, 100, 4, 0, 100)
+        : [Number(climateScales.hum.min), Math.max(Number(climateScales.hum.min) + 1, Number(climateScales.hum.max))];
+      const [TEMP_MIN, TEMP_MAX] = climateScales.temp.mode === "adaptive"
+        ? getAdaptiveBounds("temp", 20, 45, 1.5, -10, 65)
+        : [Number(climateScales.temp.min), Math.max(Number(climateScales.temp.min) + 1, Number(climateScales.temp.max))];
+      const luxVals = allPts.map(p => p.lux).filter(v => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
+      const [LUX_MIN, LUX_MAX] = climateScales.lux.mode === "adaptive"
+        ? [0, Math.max(100, ...(luxVals.length ? luxVals : [100]))]
+        : [Number(climateScales.lux.min), Math.max(Number(climateScales.lux.min) + 100, Number(climateScales.lux.max))];
+
       const yForVal = (v, minVal, maxVal) => {
         const clamped = Math.max(minVal, Math.min(maxVal, v));
         return padT + plotH - ((clamped - minVal) / Math.max(1e-6, maxVal - minVal)) * plotH;
@@ -2307,8 +2402,9 @@
           ctx.fillStyle = "#f97316";
           ctx.fillText(`${tTick}°C`, 6, y + 4);
         } else {
+          const hTick = Math.round(HUM_MIN + (val / 100) * (HUM_MAX - HUM_MIN));
           ctx.fillStyle = "#9ec0ae";
-          ctx.fillText(String(val), 10, y + 4);
+          ctx.fillText(String(hTick), 10, y + 4);
         }
       });
       ctx.setLineDash([]);
@@ -2322,7 +2418,6 @@
       }
 
       // Right axis for Lux (5 grid-aligned labels: 0%, 25%, 50%, 75%, 100%)
-      const maxLux = Math.max(100, ...allPts.map(p => p.lux ?? 0));
       const fmtLuxTick = v => {
         if (v <= 0) return "0 lx";
         if (v < 1000) return `${Math.round(v)} lx`;
@@ -2332,7 +2427,7 @@
       ctx.font = "11px Inter, system-ui, sans-serif";
       [0, 25, 50, 75, 100].forEach(pct => {
         const y = padT + plotH - (pct / 100) * plotH;
-        const val = (pct / 100) * maxLux;
+        const val = LUX_MIN + (pct / 100) * (LUX_MAX - LUX_MIN);
         ctx.fillText(fmtLuxTick(val), w - padR + 6, y + 4);
       });
 
@@ -2359,9 +2454,9 @@
       };
 
       if (visible.temp) plotLine(data, "temp", TEMP_MIN, TEMP_MAX, "#f97316", false);
-      if (visible.hum)  plotLine(data, "hum", 0, 100, "#34d399", false);
+      if (visible.hum)  plotLine(data, "hum", HUM_MIN, HUM_MAX, "#34d399", false);
       if (visible.lux && data.some(p => p.lux !== null && p.lux !== undefined)) {
-        plotLine(data, "lux", 0, maxLux, "#eab308", false);
+        plotLine(data, "lux", LUX_MIN, LUX_MAX, "#eab308", false);
       }
 
       // Rain wetness overlay (animated falling raindrop bands for active rain + faint ghost bar for residual wetness)
@@ -2513,9 +2608,9 @@
 
         const fPts = [data[data.length - 1], ...forecast];
         if (visible.temp) plotLine(fPts, "temp", TEMP_MIN, TEMP_MAX, "#f97316", true);
-        if (visible.hum)  plotLine(fPts, "hum", 0, 100, "#34d399", true);
+        if (visible.hum)  plotLine(fPts, "hum", HUM_MIN, HUM_MAX, "#34d399", true);
         if (visible.lux && data.some(p => p.lux !== null && p.lux !== undefined)) {
-          plotLine(fPts, "lux", 0, maxLux, "#eab308", true);
+          plotLine(fPts, "lux", LUX_MIN, LUX_MAX, "#eab308", true);
         }
       }
 
@@ -2552,9 +2647,9 @@
         }
       };
       if (visible.temp) drawLineHead(data, "temp", TEMP_MIN, TEMP_MAX, "#f97316", "🌡");
-      if (visible.hum)  drawLineHead(data, "hum", 0, 100, "#34d399", "💧");
+      if (visible.hum)  drawLineHead(data, "hum", HUM_MIN, HUM_MAX, "#34d399", "💧");
       if (visible.lux && data.some(p => p.lux !== null && p.lux !== undefined)) {
-        drawLineHead(data, "lux", 0, maxLux, "#eab308", "☀");
+        drawLineHead(data, "lux", LUX_MIN, LUX_MAX, "#eab308", "☀");
       }
 
       // Hover crosshair & dots (across actual + forecast)
@@ -5098,6 +5193,39 @@
     window.addEventListener("resize", drawBenchmarkChart);
 
     drawCombinedChart();
+    syncScalePanelUI();
+    document.getElementById("scaleToggleBtn").addEventListener("click", () => {
+      const panel = document.getElementById("climateScalePanel");
+      const isOpen = panel.style.display !== "none";
+      panel.style.display = isOpen ? "none" : "block";
+      document.getElementById("scaleToggleBtn").classList.toggle("active", !isOpen);
+    });
+    document.querySelectorAll("#climateScalePanel .series-pills[data-scale-key] .series-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const group = btn.closest(".series-pills");
+        const key = group.dataset.scaleKey;
+        group.querySelectorAll(".series-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        climateScales[key].mode = btn.dataset.mode;
+        drawCombinedChart();
+      });
+    });
+    document.getElementById("scApplySaveBtn").addEventListener("click", async () => {
+      climateScales.hum.min = Number(document.getElementById("scHumMin").value) || 0;
+      climateScales.hum.max = Math.max(climateScales.hum.min + 1, Number(document.getElementById("scHumMax").value) || 100);
+      climateScales.temp.min = Number(document.getElementById("scTempMin").value) || 20;
+      climateScales.temp.max = Math.max(climateScales.temp.min + 1, Number(document.getElementById("scTempMax").value) || 45);
+      climateScales.lux.min = Number(document.getElementById("scLuxMin").value) || 0;
+      climateScales.lux.max = Math.max(climateScales.lux.min + 100, Number(document.getElementById("scLuxMax").value) || 50000);
+      try { localStorage.setItem(SCALES_STORAGE_KEY, JSON.stringify(climateScales)); } catch (_) {}
+      syncScalePanelUI();
+      drawCombinedChart();
+      await saveAppPrefs();
+      const btn = document.getElementById("scApplySaveBtn");
+      btn.textContent = "✓ Saved!";
+      setTimeout(() => { btn.textContent = "💾 Apply & Save"; }, 1400);
+    });
+
     loadSheetHistory();
     loadRadarFromFirebase().then(() => { drawCombinedChart(); loadTelemetry(); });
     loadModelBenchmark();

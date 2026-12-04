@@ -567,8 +567,25 @@
       gap: 14px;
       align-items: stretch;
     }
+    .device-power-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    .device-power-side {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .device-power-grid .bat-panel,
+    .device-power-grid .esp-strip {
+      margin-bottom: 0;
+    }
     @media (max-width: 900px) {
       .benchmark-grid { grid-template-columns: 1fr; }
+      .device-power-grid { grid-template-columns: 1fr; }
     }
     .model-list { display: flex; flex-direction: column; gap: 8px; }
     .model-row {
@@ -998,9 +1015,13 @@
     <div class="main-grid">
       <!-- Left Column: Farm Microclimate Telemetry + Climate Curve -->
       <section class="card">
-        <div class="card-head">
+        <div class="card-head" style="flex-wrap:wrap; gap:8px;">
           <div class="card-title">Farm Microclimate — Live Weather</div>
-          <span class="pill-tag" id="rainTag">LIVE</span>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="pill-tag" id="topBatPill" style="cursor:pointer;" title="Click to jump to Battery &amp; Solar Progress" onclick="document.getElementById('batStatusPill')?.scrollIntoView({behavior:'smooth', block:'center'})">🔋 --</span>
+            <span class="pill-tag" id="topWifiPill" title="ESP32 Wi-Fi Signal Strength">📶 --</span>
+            <span class="pill-tag" id="rainTag">LIVE</span>
+          </div>
         </div>
 
         <div class="weather-condition-header" id="weatherConditionHeader">
@@ -1286,7 +1307,8 @@
         <div class="card-title">Device Power &amp; ESP32 Control</div>
       </div>
 
-      <div class="bat-panel">
+      <div class="device-power-grid">
+        <div class="bat-panel">
         <div class="bat-panel-head">
           <span style="font-weight:700; color:var(--text);">🔋 Battery &amp; Solar Progress</span>
           <span class="bat-status-pill" id="batStatusPill">--</span>
@@ -1313,10 +1335,13 @@
             <button class="series-btn" data-hours="168">7D</button>
             <button class="series-btn" data-hours="0">ALL</button>
           </div>
-          <div class="series-pills" id="batPanControl">
-            <button class="series-btn" id="batPanPrev" title="Previous window">◀</button>
-            <button class="series-btn active" id="batPanLive" title="Jump to Live">Live</button>
-            <button class="series-btn" id="batPanNext" title="Next window">▶</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <div class="series-pills" id="batPanControl">
+              <button class="series-btn" id="batPanPrev" title="Previous window">◀</button>
+              <button class="series-btn active" id="batPanLive" title="Jump to Live">Live</button>
+              <button class="series-btn" id="batPanNext" title="Next window">▶</button>
+            </div>
+            <button class="series-btn active" id="batZoomBtn" title="Toggle Auto-Zoom Y-axis vs 0–100%">🔍 Zoom</button>
           </div>
         </div>
         <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.72rem; color:var(--muted); margin-top:8px;">
@@ -1325,12 +1350,13 @@
           <span><span style="color:#f97316;">●</span> Discharging</span>
         </div>
         <div style="position:relative; margin-top:6px;">
-          <canvas id="batteryChart" width="520" height="140" style="width:100%; height:140px; display:block; background:#07130e; border:1px solid var(--border-soft); border-radius:8px;"></canvas>
+          <canvas id="batteryChart" width="520" height="300" style="width:100%; height:300px; display:block; background:#07130e; border:1px solid var(--border-soft); border-radius:8px;"></canvas>
           <div id="batTooltip" style="display:none; position:absolute; pointer-events:none; background:#0d2318; border:1px solid #4ade80; border-radius:8px; padding:6px 9px; font-size:0.75rem; color:#f0fdf4; box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
         </div>
       </div>
 
-      <div class="esp-strip">
+      <div class="device-power-side">
+        <div class="esp-strip">
         <div class="esp-badges">
           <span>⚡ ESP32</span>
           <span class="online-dot" id="onlineBadge">Online</span>
@@ -1347,7 +1373,7 @@
         </div>
       </div>
 
-      <div class="coco-strip" style="margin-bottom:10px;">
+      <div class="coco-strip">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
           <div class="metric-label" style="margin-bottom:0;">📍 Weather Station Location (Forecast &amp; Benchmark)</div>
           <span id="locSaveMsg" style="font-size:0.72rem; color:#86efac;"></span>
@@ -1377,6 +1403,8 @@
         <div class="coco-items" id="cocoList">
           <span style="font-size:0.8rem; color:var(--muted);">Loading cocoscale_devices...</span>
         </div>
+      </div>
+      </div>
       </div>
     </section>
     </div>
@@ -1624,7 +1652,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.88";
+    const APP_VERSION = "1.2.93";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -2762,6 +2790,7 @@
       return { label: "🔋 Steady", color: "#4ade80" };
     }
 
+    let batAutoZoom = true;
     function drawBatteryChart() {
       const canvas = document.getElementById("batteryChart");
       const { ctx, w, h } = prepareCanvas(canvas);
@@ -2771,14 +2800,32 @@
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
 
+      let batMinPct = 0, batMaxPct = 100;
+      if (batAutoZoom && data.length >= 2) {
+        const pcts = data.map(p => voltToPct(p.batV));
+        const lo = Math.min(...pcts);
+        const hi = Math.max(...pcts);
+        batMinPct = Math.max(0, Math.floor((lo - 5) / 5) * 5);
+        batMaxPct = Math.min(100, Math.ceil((hi + 5) / 5) * 5);
+        if (batMaxPct - batMinPct < 15) {
+          batMinPct = Math.max(0, batMinPct - 5);
+          batMaxPct = Math.min(100, batMinPct + 15);
+        }
+      }
+      const yForPct = pct => {
+        const clamped = Math.max(batMinPct, Math.min(batMaxPct, pct));
+        return padT + plotH - ((clamped - batMinPct) / Math.max(1, batMaxPct - batMinPct)) * plotH;
+      };
+
       // Always draw Y-axis & grid
       ctx.strokeStyle = "#1e4432";
       ctx.setLineDash([4, 4]);
       ctx.lineWidth = 1;
       ctx.fillStyle = "#9ec0ae";
       ctx.font = "10.5px Inter, system-ui, sans-serif";
-      [0, 25, 50, 75, 100].forEach(pct => {
-        const y = padT + plotH - (pct / 100) * plotH;
+      [0, 0.25, 0.5, 0.75, 1].forEach(frac => {
+        const pct = Math.round(batMinPct + frac * (batMaxPct - batMinPct));
+        const y = padT + plotH - frac * plotH;
         ctx.beginPath();
         ctx.moveTo(padL, y);
         ctx.lineTo(w - padR, y);
@@ -2797,7 +2844,7 @@
         ctx.beginPath();
         data.forEach((p, idx) => {
           const x = xForTs(p.ts);
-          const y = padT + plotH - (voltToPct(p.batV) / 100) * plotH;
+          const y = yForPct(voltToPct(p.batV));
           if (idx === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         });
@@ -2811,9 +2858,9 @@
         ctx.lineCap = "round";
         for (let i = 1; i < data.length; i++) {
           const x1 = xForTs(data[i - 1].ts);
-          const y1 = padT + plotH - (voltToPct(data[i - 1].batV) / 100) * plotH;
+          const y1 = yForPct(voltToPct(data[i - 1].batV));
           const x2 = xForTs(data[i].ts);
-          const y2 = padT + plotH - (voltToPct(data[i].batV) / 100) * plotH;
+          const y2 = yForPct(voltToPct(data[i].batV));
           const st = getBatSegState(data, i);
           ctx.strokeStyle = st.color;
           ctx.beginPath();
@@ -2825,7 +2872,7 @@
         // Head dot + icon badge at the end of Battery line
         const lastIdx = data.length - 1;
         const lx = xForTs(data[lastIdx].ts);
-        const ly = padT + plotH - (voltToPct(data[lastIdx].batV) / 100) * plotH;
+        const ly = yForPct(voltToPct(data[lastIdx].batV));
         const lastSt = getBatSegState(data, lastIdx);
         ctx.save();
         ctx.fillStyle = lastSt.color;
@@ -2853,7 +2900,7 @@
         if (batHoverIdx >= 0 && batHoverIdx < data.length) {
           const p = data[batHoverIdx];
           const hx = xForTs(p.ts);
-          const hy = padT + plotH - (voltToPct(p.batV) / 100) * plotH;
+          const hy = yForPct(voltToPct(p.batV));
           ctx.fillStyle = getBatSegState(data, batHoverIdx).color;
           ctx.beginPath();
           ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
@@ -2861,7 +2908,7 @@
         }
       } else if (data.length === 1) {
         const pct = voltToPct(data[0].batV);
-        const y = padT + plotH - (pct / 100) * plotH;
+        const y = yForPct(pct);
         ctx.strokeStyle = "rgba(74, 222, 128, 0.5)";
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = 2;
@@ -3282,6 +3329,21 @@
             try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (_) {}
           }
 
+          const topWifi = document.getElementById("topWifiPill");
+          if (topWifi) {
+            if (weather.wifi_rssi !== undefined && weather.wifi_rssi !== null) {
+              const rssi = Number(weather.wifi_rssi);
+              const q = Math.max(0, Math.min(100, rssi >= -50 ? 100 : rssi <= -100 ? 0 : 2 * (rssi + 100)));
+              topWifi.textContent = `📶 ${q}% (${rssi} dBm)`;
+              topWifi.style.borderColor = q >= 60 ? "#22c55e" : q >= 35 ? "#f59e0b" : "#ef4444";
+              topWifi.style.color = q >= 60 ? "#86efac" : q >= 35 ? "#fde047" : "#fca5a5";
+            } else {
+              topWifi.textContent = "📶 --";
+              topWifi.style.borderColor = "";
+              topWifi.style.color = "";
+            }
+          }
+
           // Update Battery & Solar Progress Panel
           const pill = document.getElementById("batStatusPill");
           const bar = document.getElementById("batBarFill");
@@ -3298,6 +3360,13 @@
             const espPower = document.getElementById("espPowerState");
             espPower.className = "bat-status-pill" + (isCharging ? " charging" : v <= 3.3 ? " low" : "");
             espPower.textContent = v >= 4.18 ? "✅ Battery Full" : isCharging ? "⚡ Solar Charging" : "🔋 Discharging";
+
+            const topBat = document.getElementById("topBatPill");
+            if (topBat) {
+              topBat.textContent = `${isCharging ? "⚡" : "🔋"} ${pct}% (${v.toFixed(2)}V)`;
+              topBat.style.borderColor = isCharging ? "#38bdf8" : pct <= 20 ? "#ef4444" : pct <= 40 ? "#f59e0b" : "#22c55e";
+              topBat.style.color = isCharging ? "#7dd3fc" : pct <= 20 ? "#fca5a5" : pct <= 40 ? "#fde047" : "#86efac";
+            }
 
             bar.style.width = `${pct}%`;
             bar.className = "bat-bar-fill" + (isCharging ? " charging" : pct <= 15 ? " low" : pct <= 35 ? " medium" : "");
@@ -3340,6 +3409,12 @@
             const espPower = document.getElementById("espPowerState");
             espPower.className = "bat-status-pill";
             espPower.textContent = "🔌 USB Power";
+            const topBat = document.getElementById("topBatPill");
+            if (topBat) {
+              topBat.textContent = "🔌 USB";
+              topBat.style.borderColor = "";
+              topBat.style.color = "";
+            }
             bar.style.width = "100%";
             bar.className = "bat-bar-fill";
             pill.className = "bat-status-pill";
@@ -5224,6 +5299,12 @@
       const btn = document.getElementById("scApplySaveBtn");
       btn.textContent = "✓ Saved!";
       setTimeout(() => { btn.textContent = "💾 Apply & Save"; }, 1400);
+    });
+
+    document.getElementById("batZoomBtn").addEventListener("click", () => {
+      batAutoZoom = !batAutoZoom;
+      document.getElementById("batZoomBtn").classList.toggle("active", batAutoZoom);
+      drawBatteryChart();
     });
 
     loadSheetHistory();

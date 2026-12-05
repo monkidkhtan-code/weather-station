@@ -1652,7 +1652,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.93";
+    const APP_VERSION = "1.2.96";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -2296,26 +2296,25 @@
         const ts = Number(p.ts);
         const hr = new Date(ts).getHours();
         const isNightOrHumid = (hr >= 19 || hr < 9) || (p.hum !== null && p.hum !== undefined && Number(p.hum) >= 82);
-        const jumpThresh = (isNightOrHumid && rp < 60) ? 10 : 5;
-        const jumpedUp = prevRp === null ? rp >= 35 : (rp - prevRp >= jumpThresh) || (prevRp <= 10 && rp >= (isNightOrHumid ? 35 : 25));
-        if (jumpedUp || rp >= 75) lastJumpTs = ts;
-
         const rdr = getRadarForTimestamp(ts);
         const rdrClear = rdr && rdr.overheadEcho === "none" && rdr.nearbyEcho === "none";
         const rdrActive = rdr && rdr.overheadEcho !== "none";
-
         const rdrStrong = rdr && (rdr.overheadEcho === "moderate" || rdr.overheadEcho === "heavy");
+
+        const jumpThresh = isNightOrHumid ? (prevRp !== null && prevRp >= 40 ? 12 : 10) : 5;
+        const jumpedUp = prevRp === null ? rp >= 35 : (rp - prevRp >= jumpThresh) || (prevRp <= 10 && rp >= (isNightOrHumid ? 35 : 25));
+        if (jumpedUp || rdrActive) lastJumpTs = ts;
 
         let state = "dry";
         if (rp <= 5) {
           state = "dry";
-        } else if (rdrClear && rp < 75) {
+        } else if (rdrClear && rp <= 95) {
           state = rp < 25 ? "mist" : "residual";
         } else if (rp < 25) {
           state = (rp >= 20 && prevRp !== null && rp - prevRp >= jumpThresh) || (rdrStrong && rp >= 15) ? "active" : "mist";
         } else if (rdrStrong || (rdrActive && rp >= 35)) {
           state = "active";
-        } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 35 * 60000 || (hr >= 9 && hr < 19 && rp >= 30 && (prevRp === null || rp >= prevRp - 2))) {
+        } else if (jumpedUp || (ts - lastJumpTs) <= 45 * 60000 || (hr >= 9 && hr < 19 && rp >= 30 && (prevRp === null || rp >= prevRp - 2))) {
           state = "active";
         } else if (isNightOrHumid || rp <= 30) {
           state = rp <= 30 && (prevRp === null || rp - prevRp < 5) ? "mist" : "residual";
@@ -2323,7 +2322,7 @@
           state = "active";
         }
         // Final Doppler Radar Gate: verify radar overhead before putting on the animated rain overlay
-        if (state === "active" && rdr && rdr.overheadEcho === "none" && rp < 80) {
+        if (state === "active" && rdr && rdr.overheadEcho === "none") {
           if (rdr.nearbyEcho === "none" || rp < 55) {
             state = rp < 25 ? "mist" : "residual";
           }
@@ -3191,8 +3190,8 @@
             const peakRain = recentRain.length ? Math.max(...recentRain) : rPct;
             const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && (prevRain - rPct) >= 3 && rPct > 5 && rPct <= 45;
             const isEasing = rPct >= 25 && (prevRain - rPct) >= 6;
-            const justStarted = rPct >= 25 && prevRain <= 10;
-            const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
+            let justStarted = rPct >= 25 && prevRain <= 10;
+            let isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
 
             const rainHist = priorHistory.filter(p => p.rainPct !== null && p.rainPct !== undefined);
             const rainHistStates = computeRainPointStates(rainHist);
@@ -3213,7 +3212,7 @@
             const hasSustainedPlateau = wetWindow.length >= 2 && (pointKey - Number(wetWindow[0].ts)) >= 20 * 60000;
             const noFreshSpike = rPct <= prevRain && rPct <= peakRain + 1;
             let isOldDrying = isOldDryingBase;
-            let isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && minsSinceActiveRain > 30 && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15 && rPct < 75;
+            let isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && minsSinceActiveRain > 35 && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15 && rPct <= 95;
 
             // Night / Morning Condensation (Dew) guard: <= 30% slow creep without a >=5% rain jump
             const isDewCondensation = rPct > 5 && rPct <= 30 && !justStarted && (rPct - prevRain) < 5 && minsSinceActiveRain > 35 &&
@@ -3227,8 +3226,10 @@
               const radarClear = liveRadar.overheadEcho === "none" && liveRadar.nearbyEcho === "none";
               const radarOverhead = liveRadar.overheadEcho !== "none";
               const radarEcho = radarOverhead ? liveRadar.overheadEcho : liveRadar.nearbyEcho;
-              if (radarClear && rPct >= 15 && rPct < 85 && (rPct - prevRain) < 4) {
+              if (radarClear && rPct >= 15 && rPct <= 95) {
                 isResidualWet = true;
+                justStarted = false;
+                isStarting = false;
               } else if (radarOverhead && rPct >= 15 && !isDrying) {
                 isResidualWet = false;
                 isOldDrying = false;
@@ -3829,6 +3830,7 @@
       const now = Date.now();
       const daysAgo = now - (window.benchmarkDays || 7) * 86400_000;
       const dailyActuals = new Map();
+      const histRainStates = computeRainPointStates(history);
 
       history.forEach(p => {
         const ts = Number(p.ts);
@@ -3847,7 +3849,7 @@
           d.tN++;
         }
         if (p.rainPct !== null && p.rainPct !== undefined) {
-          const rp = Number(p.rainPct);
+          const rp = histRainStates.get(p) === "active" ? Number(p.rainPct) : 0;
           d.rain[period] = d.rain[period] === null ? rp : Math.max(d.rain[period], rp);
         }
       });

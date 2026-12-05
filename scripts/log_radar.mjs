@@ -236,16 +236,23 @@ async function main() {
     body: JSON.stringify(livePayload)
   });
 
-  await fetch(`${RTDB_BASE}/radar_history/${tsMs}.json`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ts: tsMs,
-      overheadEcho: liveAnalysis.overhead.echo,
-      nearbyEcho: liveAnalysis.nearby.echo,
-      maxDbz: liveAnalysis.nearby.maxDbz
-    })
-  });
+  // Backfill all past frames (~2 hours of 10-min frames) into radar_history
+  for (const frame of past) {
+    try {
+      const fTs = frame.time * 1000;
+      const fAnalysis = frame.time === latestPast.time ? liveAnalysis : await analyzeFrame(host, frame.path, loc);
+      await fetch(`${RTDB_BASE}/radar_history/${fTs}.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ts: fTs,
+          overheadEcho: fAnalysis.overhead.echo,
+          nearbyEcho: fAnalysis.nearby.echo,
+          maxDbz: fAnalysis.nearby.maxDbz
+        })
+      });
+    } catch (_) {}
+  }
 
   // Prune radar_history older than 48 hours
   try {

@@ -1652,7 +1652,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.96";
+    const APP_VERSION = "1.2.97";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -2308,7 +2308,7 @@
         let state = "dry";
         if (rp <= 5) {
           state = "dry";
-        } else if (rdrClear && rp <= 95) {
+        } else if (rdrClear) {
           state = rp < 25 ? "mist" : "residual";
         } else if (rp < 25) {
           state = (rp >= 20 && prevRp !== null && rp - prevRp >= jumpThresh) || (rdrStrong && rp >= 15) ? "active" : "mist";
@@ -3212,7 +3212,7 @@
             const hasSustainedPlateau = wetWindow.length >= 2 && (pointKey - Number(wetWindow[0].ts)) >= 20 * 60000;
             const noFreshSpike = rPct <= prevRain && rPct <= peakRain + 1;
             let isOldDrying = isOldDryingBase;
-            let isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && minsSinceActiveRain > 35 && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15 && rPct <= 95;
+            let isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && minsSinceActiveRain > 35 && !justStarted && !isEasing && !isDrying && !isOldDrying && rPct >= 15;
 
             // Night / Morning Condensation (Dew) guard: <= 30% slow creep without a >=5% rain jump
             const isDewCondensation = rPct > 5 && rPct <= 30 && !justStarted && (rPct - prevRain) < 5 && minsSinceActiveRain > 35 &&
@@ -3226,7 +3226,7 @@
               const radarClear = liveRadar.overheadEcho === "none" && liveRadar.nearbyEcho === "none";
               const radarOverhead = liveRadar.overheadEcho !== "none";
               const radarEcho = radarOverhead ? liveRadar.overheadEcho : liveRadar.nearbyEcho;
-              if (radarClear && rPct >= 15 && rPct <= 95) {
+              if (radarClear && rPct >= 15) {
                 isResidualWet = true;
                 justStarted = false;
                 isStarting = false;

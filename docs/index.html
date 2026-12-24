@@ -1652,7 +1652,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.2.97";
+    const APP_VERSION = "1.2.99";
     let currentFwVersion = "1.1";
     const RTDB_BASE = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app";
     const HISTORY_KEY = "kh_climatesense_history_v1";
@@ -2297,9 +2297,10 @@
         const hr = new Date(ts).getHours();
         const isNightOrHumid = (hr >= 19 || hr < 9) || (p.hum !== null && p.hum !== undefined && Number(p.hum) >= 82);
         const rdr = getRadarForTimestamp(ts);
-        const rdrClear = rdr && rdr.overheadEcho === "none" && rdr.nearbyEcho === "none";
-        const rdrActive = rdr && rdr.overheadEcho !== "none";
-        const rdrStrong = rdr && (rdr.overheadEcho === "moderate" || rdr.overheadEcho === "heavy");
+        const rdrDbz = rdr ? Number(rdr.overheadDbz ?? rdr.maxDbz ?? (rdr.overheadEcho === "none" ? 0 : 24)) : 0;
+        const rdrClear = rdr && (rdr.overheadEcho === "none" || rdrDbz < 24) && (rdr.nearbyEcho === "none" || Number(rdr.maxDbz ?? 0) < 24);
+        const rdrActive = rdr && rdr.overheadEcho !== "none" && rdrDbz >= 24;
+        const rdrStrong = rdr && (rdr.overheadEcho === "moderate" || rdr.overheadEcho === "heavy") && rdrDbz >= 33;
 
         const jumpThresh = isNightOrHumid ? (prevRp !== null && prevRp >= 40 ? 12 : 10) : 5;
         const jumpedUp = prevRp === null ? rp >= 35 : (rp - prevRp >= jumpThresh) || (prevRp <= 10 && rp >= (isNightOrHumid ? 35 : 25));
@@ -2321,9 +2322,9 @@
         } else {
           state = "active";
         }
-        // Final Doppler Radar Gate: verify radar overhead before putting on the animated rain overlay
-        if (state === "active" && rdr && rdr.overheadEcho === "none") {
-          if (rdr.nearbyEcho === "none" || rp < 55) {
+        // Final Doppler Radar Gate: verify radar overhead (>=24 dBZ) before putting on the animated rain overlay
+        if (state === "active" && rdr && !rdrActive) {
+          if (rdrClear || rp < 55) {
             state = rp < 25 ? "mist" : "residual";
           }
         }
@@ -2509,12 +2510,15 @@
           const pct = Math.max(0, Math.min(100, Number(rp)));
 
           if (st === "active" && pct >= 25) {
+            const pRdr = getRadarForTimestamp(p.ts);
+            const hasRdrEcho = Boolean(pRdr && pRdr.overheadEcho !== "none" && Number(pRdr.overheadDbz ?? pRdr.maxDbz ?? 24) >= 24);
             if (!curBand || x0 > curBand.px2 + 8) {
               if (curBand) climateRainBands.push(curBand);
-              curBand = { px1: x0, px2: x1, intensity: pct / 100 };
+              curBand = { px1: x0, px2: x1, intensity: pct / 100, hasRadar: hasRdrEcho };
             } else {
               curBand.px2 = x1;
               curBand.intensity = Math.max(curBand.intensity, pct / 100);
+              if (hasRdrEcho) curBand.hasRadar = true;
             }
           } else {
             if (curBand) { climateRainBands.push(curBand); curBand = null; }
@@ -2546,6 +2550,33 @@
         if (curBand) climateRainBands.push(curBand);
       }
       drawAnimatedRainBands(ctx, climateRainBands, padT, plotH);
+      if (climateRainBands.length) {
+        ctx.save();
+        ctx.font = "bold 9px Inter, system-ui, sans-serif";
+        climateRainBands.forEach(b => {
+          const bw = b.px2 - b.px1;
+          if (bw < 24) return;
+          const srcLabel = b.hasRadar
+            ? (bw >= 88 ? "📡 Radar + Sensor" : "📡 Radar")
+            : (bw >= 80 ? "💧 Sensor Only" : "💧 Sensor");
+          const tw = ctx.measureText(srcLabel).width + 10;
+          const cx = (b.px1 + b.px2) / 2;
+          const bx = Math.max(padL + 2, Math.min(nowBoundaryX - tw - 2, cx - tw / 2));
+          const by = padT + 18;
+          ctx.fillStyle = "rgba(11, 25, 19, 0.82)";
+          ctx.strokeStyle = b.hasRadar ? "rgba(56, 189, 248, 0.65)" : "rgba(245, 158, 11, 0.65)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, tw, 16, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = b.hasRadar ? "#bae6fd" : "#fde68a";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(srcLabel, bx + tw / 2, by + 8.5);
+        });
+        ctx.restore();
+      }
       // Forecast rain prediction overlay (0-30m Radar Nowcast + 30m-5h Weather Model)
       const forecastRainBands = [];
       if (visible.rain && forecast.length) {
@@ -2977,9 +3008,12 @@
       const tag = pt.isForecast ? ` <span style="color:#86efac; font-weight:700;">(Forecast · Station + ${pt.predRainSrc || "Model"})</span>` : "";
       const rainStates = computeRainPointStates(data.filter(p => p.rainPct !== null && p.rainPct !== undefined));
       const rState = rainStates.get(pt);
+      const pRdrTip = !pt.isForecast ? getRadarForTimestamp(pt.ts) : null;
+      const pHasRdrTip = Boolean(pRdrTip && pRdrTip.overheadEcho !== "none" && Number(pRdrTip.overheadDbz ?? pRdrTip.maxDbz ?? 24) >= 24);
+      const activeSrcTag = rState === "active" ? (pHasRdrTip ? " · 📡 Radar + Sensor" : " · 💧 Sensor Only") : "";
       const rainDesc = rState === "residual"
         ? "Residual Wet · Low Evap"
-        : (pt.rainPct >= 75 ? "Heavy Rain" : pt.rainPct >= 50 ? "Mod. Rain" : pt.rainPct >= 25 ? "Light Rain" : pt.rainPct > 5 ? "Mist / Dew" : "No Rain");
+        : (pt.rainPct >= 75 ? "Heavy Rain" : pt.rainPct >= 50 ? "Mod. Rain" : pt.rainPct >= 25 ? "Light Rain" : pt.rainPct > 5 ? "Mist / Dew" : "No Rain") + activeSrcTag;
       tooltip.innerHTML =
         `<div style="color:#9ec0ae; margin-bottom:3px;">${formatTooltipTime(pt.ts)}${tag}</div>` +
         (pt.temp !== null ? `<div style="color:#f97316;">Temp: <strong>${pt.temp} °C</strong></div>` : "") +
@@ -5064,9 +5098,9 @@
                     const ix = px + dx, iy = py + dy;
                     if (ix < 0 || ix >= 256 || iy < 0 || iy >= 256) continue;
                     const idx = (iy * 256 + ix) * 4;
-                    if (data[idx + 3] > 20) {
+                    if (data[idx + 3] > 65) {
                       const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-                      let dbz = 18;
+                      let dbz = 0;
                       if (r >= 180 && g < 100) dbz = 52;
                       else if (r >= 200 && g >= 100 && g < 175 && b < 90) dbz = 46;
                       else if (r >= 190 && g >= 175 && b < 110) dbz = 40;

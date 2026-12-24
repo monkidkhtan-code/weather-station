@@ -146,15 +146,17 @@ function sampleRegion(rgba, width, height, cx, cy, radiusPx) {
       totalCount++;
       const idx = (y * width + x) * 4;
       const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2], a = rgba[idx + 3];
-      if (a > 20) {
-        let dbz = 18;
+      if (a > 65) {
+        let dbz = 0;
         if (r >= 180 && g < 100) dbz = 52;
         else if (r >= 200 && g >= 100 && g < 175 && b < 90) dbz = 46;
         else if (r >= 190 && g >= 175 && b < 110) dbz = 40;
         else if (b >= 150 && r < 100 && g < 140) dbz = 33;
         else if (b >= 120 && r < 130) dbz = 24;
-        hitCount++;
-        if (dbz > maxDbz) maxDbz = dbz;
+        if (dbz > 0) {
+          hitCount++;
+          if (dbz > maxDbz) maxDbz = dbz;
+        }
       }
     }
   }
